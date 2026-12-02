@@ -93,12 +93,12 @@ function seed() {
   return {
     houses: Array.from({ length: 24 }, (_, i) => ({ n: i + 1, deuda: [5, 11, 17].includes(i + 1) })),
     areas: [
-      { id: 'alberca', nombre: 'Alberca', foto: 'alberca', abre: 8, cierra: 20, bloqueH: 2, aforo: 20, costo: 0, deposito: 0, anticip: 7, maxAct: 2, aprobacion: false, desc: 'Bloques de 2 horas · hasta 20 personas por bloque' },
-      { id: 'palapa', nombre: 'Palapa con asador', foto: 'palapa', abre: 10, cierra: 22, bloqueH: 4, aforo: 1, costo: 150, deposito: 200, anticip: 15, maxAct: 1, aprobacion: false, desc: 'Bloques de 4 horas · incluye asador y mesas' },
-      { id: 'salon-grande', nombre: 'Salón Grande', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 1500, deposito: 1000, anticip: 30, maxAct: 1, aprobacion: true, desc: 'Día completo · hasta 120 personas · requiere aprobación' },
-      { id: 'salon-chico', nombre: 'Salón Pequeño', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 800, deposito: 500, anticip: 30, maxAct: 1, aprobacion: true, desc: 'Día completo · hasta 40 personas · requiere aprobación' },
-      { id: 'padel', nombre: 'Cancha de Pádel', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, aprobacion: false, desc: 'Bloques de 1 hora' },
-      { id: 'tenis', nombre: 'Cancha de Tenis', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, aprobacion: false, desc: 'Bloques de 1 hora' },
+      { id: 'alberca', nombre: 'Alberca', foto: 'alberca', abre: 8, cierra: 20, bloqueH: 2, aforo: 20, costo: 0, deposito: 0, anticip: 7, maxAct: 2, maxDia: 1, maxSemana: 3, aprobacion: false, desc: 'Bloques de 2 horas · hasta 20 personas por bloque' },
+      { id: 'palapa', nombre: 'Palapa con asador', foto: 'palapa', abre: 10, cierra: 22, bloqueH: 4, aforo: 1, costo: 150, deposito: 200, anticip: 15, maxAct: 1, maxDia: 1, maxSemana: 2, aprobacion: false, desc: 'Bloques de 4 horas · incluye asador y mesas' },
+      { id: 'salon-grande', nombre: 'Salón Grande', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 1500, deposito: 1000, anticip: 30, maxAct: 1, maxDia: 1, maxSemana: 1, aprobacion: true, desc: 'Día completo · hasta 120 personas · requiere aprobación' },
+      { id: 'salon-chico', nombre: 'Salón Pequeño', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 800, deposito: 500, anticip: 30, maxAct: 1, maxDia: 1, maxSemana: 1, aprobacion: true, desc: 'Día completo · hasta 40 personas · requiere aprobación' },
+      { id: 'padel', nombre: 'Cancha de Pádel', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, maxDia: 2, maxSemana: 5, aprobacion: false, desc: 'Bloques de 1 hora' },
+      { id: 'tenis', nombre: 'Cancha de Tenis', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, maxDia: 2, maxSemana: 5, aprobacion: false, desc: 'Bloques de 1 hora' },
     ],
     bookings: [
       bk('alberca', 3, 0, '10:00'), bk('alberca', 8, 0, '16:00'), bk('alberca', 21, 1, '12:00'),
@@ -113,6 +113,11 @@ function seed() {
 function load() { try { return JSON.parse(localStorage.getItem(LS)); } catch (e) { return null; } }
 function save() { localStorage.setItem(LS, JSON.stringify(S)); }
 let S = load(); if (!S || !S.areas) { S = seed(); save(); }
+(function migrar() {
+  const defs = seed().areas;
+  S.areas.forEach(a => { const d = defs.find(x => x.id === a.id); if (d) Object.keys(d).forEach(k => { if (a[k] === undefined) a[k] = d[k]; }); });
+  save();
+})();
 
 let V = JSON.parse(localStorage.getItem(LS_VISTA) || '{}');
 V = Object.assign({ rol: 'colono', casa: 12, areaSel: null, fechaSel: hoyISO() }, V);
@@ -137,6 +142,10 @@ function slots(area, fecha) {
     });
   });
 }
+function semanaDe(fecha) { const d = new Date(fecha + 'T12:00:00'); const dow = (d.getDay() + 6) % 7; return [addDias(fecha, -dow), addDias(fecha, 6 - dow)]; }
+function reservasEn(casa, areaId, desde, hasta) {
+  return S.bookings.filter(b => b.casa === Number(casa) && b.areaId === areaId && b.estado !== 'cancelada' && b.fecha >= desde && b.fecha <= hasta).length;
+}
 function activasDe(casa, areaId) {
   const t = hoyISO();
   return S.bookings.filter(b => b.casa === Number(casa) && b.areaId === areaId && b.estado !== 'cancelada' && b.fecha >= t).length;
@@ -148,6 +157,8 @@ function canBook(area, casa, fecha) {
   if (fecha < hoyISO()) return { ok: false, msg: 'Esa fecha ya pasó.' };
   if (fecha > addDias(hoyISO(), area.anticip)) return { ok: false, msg: 'Esta área se reserva con máximo ' + area.anticip + ' días de anticipación.' };
   if (activasDe(casa, area.id) >= area.maxAct) return { ok: false, msg: 'Tu casa ya tiene ' + area.maxAct + ' reserva(s) activa(s) en esta área (el límite del reglamento).' };
+  if (area.maxDia && reservasEn(casa, area.id, fecha, fecha) >= area.maxDia) return { ok: false, msg: 'Tu casa ya tiene ' + area.maxDia + ' reserva(s) en esta área ese día (límite del reglamento: ' + area.maxDia + ' por día).' };
+  if (area.maxSemana) { const [ini, fin] = semanaDe(fecha); if (reservasEn(casa, area.id, ini, fin) >= area.maxSemana) return { ok: false, msg: 'Tu casa ya llegó al límite de esta área en la semana (' + area.maxSemana + ' por semana).' }; }
   return { ok: true };
 }
 function book(areaId, casa, fecha, hora) {
@@ -223,7 +234,7 @@ function viewArea(a) {
   <img src="${(typeof FOTOS !== 'undefined' && FOTOS[a.foto]) || ''}" style="width:100%;height:190px;object-fit:cover;border-radius:12px" alt="">
   <div class="rules"><b>Reglamento de esta área</b><br>
     🕐 Horario: ${fmtHora(pad(a.abre) + ':00')} a ${fmtHora(pad(a.cierra) + ':00')} · ${a.diaCompleto ? 'Reserva de día completo' : 'Bloques de ' + a.bloqueH + ' h'}<br>
-    📅 Anticipación máxima: ${a.anticip} días · Máximo ${a.maxAct} reserva(s) activa(s) por casa<br>
+    📅 Anticipación máxima: ${a.anticip} días · Máximo ${a.maxAct} activa(s) por casa · ${a.maxDia} por día · ${a.maxSemana} por semana<br>
     ${a.aforo > 1 ? '👥 Aforo: ' + a.aforo + ' personas por bloque<br>' : ''}
     💰 ${a.costo ? 'Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : 'Sin costo'}
     ${a.aprobacion ? '<br>✋ La reserva queda <b>pendiente</b> hasta que la administración la apruebe.' : ''}
@@ -268,6 +279,29 @@ function viewAdmin() {
     <button class="btn" onclick="bloquear()">Bloquear día</button>
   </div>
   ${S.blocks.length ? S.blocks.map((b, i) => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> · ${fmtFecha(b.fecha)}</div><button class="btn sec sm" onclick="desbloquear(${i})">Quitar</button></div>`).join('') : '<p class="small" style="margin-top:8px">Sin días bloqueados.</p>'}
+  <h2>⚙️ Configuración de áreas</h2>
+  <p class="small" style="margin-bottom:9px">Aquí defines las reglas de cada área: horarios, costos y <b>cuántas reservas puede hacer cada casa por día y por semana</b>. Los cambios aplican al momento para todos los colonos.</p>
+  ${S.areas.map(a => `
+  <div class="card" style="padding:13px;margin-bottom:11px">
+    <b style="font-size:15.5px">${esc(a.nombre)}</b>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:9px">
+      <label class="small">Abre (hora)<input type="number" id="cfg-${a.id}-abre" value="${a.abre}" min="0" max="23" style="width:100%"></label>
+      <label class="small">Cierra (hora)<input type="number" id="cfg-${a.id}-cierra" value="${a.cierra}" min="1" max="24" style="width:100%"></label>
+      ${a.diaCompleto ? '' : `<label class="small">Bloque (horas)<input type="number" id="cfg-${a.id}-bloqueH" value="${a.bloqueH}" min="1" max="12" style="width:100%"></label>
+      <label class="small">Aforo por bloque<input type="number" id="cfg-${a.id}-aforo" value="${a.aforo}" min="1" max="500" style="width:100%"></label>`}
+      <label class="small">Renta $<input type="number" id="cfg-${a.id}-costo" value="${a.costo}" min="0" style="width:100%"></label>
+      <label class="small">Depósito $<input type="number" id="cfg-${a.id}-deposito" value="${a.deposito}" min="0" style="width:100%"></label>
+      <label class="small">Anticipación (días)<input type="number" id="cfg-${a.id}-anticip" value="${a.anticip}" min="0" max="90" style="width:100%"></label>
+      <label class="small">Máx. activas por casa<input type="number" id="cfg-${a.id}-maxAct" value="${a.maxAct}" min="1" max="30" style="width:100%"></label>
+      <label class="small"><b>Máx. por día</b> por casa<input type="number" id="cfg-${a.id}-maxDia" value="${a.maxDia}" min="0" max="30" style="width:100%"></label>
+      <label class="small"><b>Máx. por semana</b> por casa<input type="number" id="cfg-${a.id}-maxSemana" value="${a.maxSemana}" min="0" max="60" style="width:100%"></label>
+    </div>
+    <div style="margin-top:9px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <label class="small"><input type="checkbox" id="cfg-${a.id}-aprobacion" ${a.aprobacion ? 'checked' : ''}> Requiere aprobación del administrador</label>
+      <button class="btn sm" onclick="guardarCfg('${a.id}')">Guardar reglas</button>
+      <span class="small">0 en por día/semana = sin límite</span>
+    </div>
+  </div>`).join('')}
   <h2>Uso por área</h2>
   ${porArea.map(x => `<div class="bar"><span style="min-width:130px">${esc(x.a.nombre)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n / maxN * 100)}%"></span></span><b>${x.n}</b></div>`).join('')}
   <h2>Próximas reservas</h2>
@@ -278,6 +312,17 @@ function rechazar(id) { cancelBooking(id); toast('Reserva rechazada: el horario 
 function toggleDeuda(n) { const h = houseByN(n); if (h) { h.deuda = !h.deuda; save(); } render(); }
 function bloquear() { const a = document.getElementById('blk-area').value; const f = document.getElementById('blk-fecha').value; if (f && !estaBloqueada(a, f)) { S.blocks.push({ areaId: a, fecha: f }); save(); } toast('Día bloqueado: nadie podrá reservar esa área esa fecha.'); render(); }
 function desbloquear(i) { S.blocks.splice(i, 1); save(); render(); }
+function guardarCfg(areaId) {
+  const a = areaById(areaId); if (!a) return;
+  const num = (campo, def) => { const el = document.getElementById('cfg-' + areaId + '-' + campo); if (!el) return def; const v = parseInt(el.value, 10); return isNaN(v) ? def : v; };
+  a.abre = num('abre', a.abre); a.cierra = num('cierra', a.cierra);
+  if (!a.diaCompleto) { a.bloqueH = Math.max(1, num('bloqueH', a.bloqueH)); a.aforo = Math.max(1, num('aforo', a.aforo)); }
+  a.costo = num('costo', a.costo); a.deposito = num('deposito', a.deposito);
+  a.anticip = num('anticip', a.anticip); a.maxAct = Math.max(1, num('maxAct', a.maxAct));
+  a.maxDia = num('maxDia', a.maxDia); a.maxSemana = num('maxSemana', a.maxSemana);
+  const ch = document.getElementById('cfg-' + areaId + '-aprobacion'); if (ch) a.aprobacion = ch.checked;
+  save(); toast('Reglas de ' + a.nombre + ' guardadas.'); render();
+}
 
 render();
 window.AY = { S, slots, canBook, book, activasDe, addDias, hoyISO };
