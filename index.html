@@ -197,6 +197,20 @@ function book(areaId, casa, fecha, hora) {
   save();
   return { ok: true, pendiente: !!area.aprobacion };
 }
+function bookEspecial(areaId, casa, fecha, hora) {
+  const area = areaById(areaId);
+  const h = houseByN(casa);
+  if (!h) return { ok: false, msg: 'Elige tu casa primero.' };
+  if (h.deuda) return { ok: false, msg: 'Tu casa tiene un adeudo: regulariza tus cuotas con la administración para poder reservar.' };
+  if (fecha <= hoyISO()) return { ok: false, msg: 'Elige una fecha futura.' };
+  if (estaBloqueada(areaId, fecha)) return { ok: false, msg: 'Esa fecha está cerrada por mantenimiento en esta área.' };
+  const sl = slots(area, fecha).find(x => x.hora === hora);
+  if (!sl || sl.estado !== 'libre') return { ok: false, msg: 'Ese horario ya está apartado en esa fecha.' };
+  const id = Math.max(0, ...S.bookings.map(b => b.id)) + 1;
+  S.bookings.push({ id, areaId, casa: Number(casa), fecha, hora, estado: 'pendiente', especial: true });
+  save();
+  return { ok: true, pendiente: true, especial: true };
+}
 function cancelBooking(id) { const b = S.bookings.find(x => x.id === id); if (b) { b.estado = 'cancelada'; save(); } }
 </script>
 <script>
@@ -249,13 +263,13 @@ function viewColono() {
   </div>
   <h2 style="margin-top:20px">Mis reservas</h2>
   ${mis.length ? mis.map(b => { const a = areaById(b.areaId); return `
-    <div class="row"><div><b>${esc(a.nombre)}</b> · ${fmtFecha(b.fecha)} · ${a.diaCompleto ? 'Todo el día' : fmtHora(b.hora)}<br>${badgeEstado(b.estado)}</div>
+    <div class="row"><div><b>${esc(a.nombre)}</b> · ${fmtFecha(b.fecha)} · ${a.diaCompleto ? 'Todo el día' : fmtHora(b.hora)}<br>${badgeEstado(b.estado)}${b.especial ? ' <span class="badge b-info">⭐ Solicitud especial</span>' : ''}</div>
     <button class="btn sec sm" onclick="cancelar(${b.id})">Cancelar</button></div>`; }).join('')
     : '<p class="small">Todavía no tienes reservas. Elige un área para apartar.</p>'}`;
 }
 
 function viewArea(a) {
-  const dias = Array.from({ length: 14 }, (_, i) => addDias(hoyISO(), i));
+  const dias = Array.from({ length: Math.min(31, Math.max(14, a.anticip)) }, (_, i) => addDias(hoyISO(), i));
   const sl = slots(a, V.fechaSel);
   const chk = canBook(a, V.casa, V.fechaSel);
   return `
@@ -275,7 +289,7 @@ function viewArea(a) {
   <div style="background:#f0fdf4;border:2px solid #166534;border-radius:14px;padding:14px;margin:10px 0">
     <div style="font-size:16.5px;font-weight:800;margin-bottom:4px">¿Apartamos este horario? 👇</div>
     <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.fechaSel)}</b> · <b>${a.diaCompleto ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
-    A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : ''}</div>
+    A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${V.conf.especial ? ' · Es <b>fecha lejana</b>: queda como <b>solicitud especial a aprobación de la mesa directiva</b>, que decide si libera esa fecha para ti' : (a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : '')}</div>
     <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
       <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">✔ Sí, apartar</button>
       <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
@@ -287,19 +301,33 @@ function viewArea(a) {
     if (s.estado === 'lleno') return `<button class="slot full" disabled><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Apartada · ${s.casas.map(etiquetaCasa).join(', ')}</button>`;
     return `<button class="slot" onclick="pedirConfirmacion('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre · toca para apartar${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
   }).join('')}</div>
-  ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}`;
+  ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}
+  <div class="rules" style="margin-top:14px"><b>📆 ¿Tu evento es en una fecha más lejana?</b><br>
+  Cumpleaños, bautizos, XV años… Elige la fecha que necesitas y envía una <b>solicitud especial</b>: la mesa directiva decide si la libera para ti.
+  <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="date" min="${addDias(hoyISO(), 1)}" value="${V.espFecha || ''}" onchange="setEspFecha(this.value)">
+  </div>
+  ${V.espFecha ? (() => { const es = slots(a, V.espFecha); return '<p class="small" style="margin:9px 0 7px">Horarios del <b>' + fmtFecha(V.espFecha) + '</b> — toca uno libre para enviar tu solicitud:</p><div class="slots">' + es.map(s => {
+    if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
+    if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
+    return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Libre · toca para solicitar</button>';
+  }).join('') + '</div>'; })() : ''}
+  </div>`;
 }
 
-function pedirConfirmacion(areaId, fecha, hora) { V.conf = { areaId, fecha, hora }; saveV(); render(); }
+function pedirConfirmacion(areaId, fecha, hora, especial) { V.conf = { areaId, fecha, hora, especial: !!especial }; saveV(); render(); }
+function setEspFecha(f) { V.espFecha = f; saveV(); render(); }
 function cancelarConf() { V.conf = null; saveV(); render(); }
 function confirmarReserva() {
   if (!V.conf) return;
   const { areaId, fecha, hora } = V.conf;
   const a = areaById(areaId);
-  const r = book(areaId, V.casa, fecha, hora);
+  const r = V.conf.especial ? bookEspecial(areaId, V.casa, fecha, hora) : book(areaId, V.casa, fecha, hora);
   V.conf = null; saveV();
   if (!r.ok) { toast(r.msg); render(); return; }
-  toast(r.pendiente
+  toast(r.especial
+    ? '✔ ¡Solicitud enviada! La mesa directiva revisará tu fecha especial del ' + fmtFecha(fecha) + ' y la verás en Mis reservas.'
+    : r.pendiente
     ? '✔ ¡Listo! Tu reserva del ' + a.nombre + ' (' + fmtFecha(fecha) + ') quedó enviada. La administración la aprueba y la verás en Mis reservas.'
     : '✔ ¡Listo! Apartaste ' + a.nombre + ' el ' + fmtFecha(fecha) + (a.diaCompleto ? '' : ' a las ' + fmtHora(hora)) + '. Lo ves en Mis reservas.');
   render();
@@ -309,12 +337,12 @@ function cancelar(id) { cancelBooking(id); toast('Reserva cancelada. El horario 
 /* ---------- administrador ---------- */
 function viewAdmin() {
   const pend = S.bookings.filter(b => b.estado === 'pendiente').sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
-  const prox = S.bookings.filter(b => b.estado !== 'cancelada' && b.fecha >= hoyISO()).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)).slice(0, 10);
+  const prox = S.bookings.filter(b => b.estado !== 'cancelada' && b.fecha >= hoyISO()).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
   const conDeuda = S.houses.filter(h => h.deuda).length;
   const porArea = S.areas.map(a => ({ a, n: S.bookings.filter(b => b.areaId === a.id && b.estado !== 'cancelada').length }));
   const maxN = Math.max(1, ...porArea.map(x => x.n));
   return `<h2>Reservas por aprobar (${pend.length})</h2>
-  ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)}</div>
+  ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)}${b.especial ? ' <span class="badge b-info">⭐ Fecha especial</span>' : ''}</div>
     <div><button class="btn sm" onclick="aprobar(${b.id})">Aprobar</button> <button class="btn warn sm" onclick="rechazar(${b.id})">Rechazar</button></div></div>`).join('')
     : '<p class="small">No hay reservas esperando aprobación.</p>'}
   <h2>📅 Calendario semanal</h2>
@@ -419,7 +447,7 @@ function guardarCfg(areaId) {
 }
 
 render();
-window.AY = { S, slots, canBook, book, activasDe, addDias, hoyISO, etiquetaCasa, ocupacionDia, parseCasas, semanaDe };
+window.AY = { S, slots, canBook, book, bookEspecial, activasDe, addDias, hoyISO, etiquetaCasa, ocupacionDia, parseCasas, semanaDe };
 </script>
 </body>
 </html>
