@@ -205,10 +205,10 @@ const $app = document.getElementById('app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3400); }
 function setRol(r) { V.rol = r; V.areaSel = null; saveV(); render(); }
-function setCasa(n) { V.casa = Number(n); saveV(); render(); }
-function abrirArea(id) { V.areaSel = id; V.fechaSel = hoyISO(); saveV(); render(); }
+function setCasa(n) { V.casa = Number(n); V.conf = null; saveV(); render(); }
+function abrirArea(id) { V.areaSel = id; V.fechaSel = hoyISO(); V.conf = null; saveV(); render(); }
 function cerrarArea() { V.areaSel = null; saveV(); render(); }
-function setFecha(f) { V.fechaSel = f; saveV(); render(); }
+function setFecha(f) { V.fechaSel = f; V.conf = null; saveV(); render(); }
 function badgeEstado(e) { return e === 'confirmada' ? '<span class="badge b-ok">Confirmada</span>' : e === 'pendiente' ? '<span class="badge b-wait">Pendiente de aprobación</span>' : '<span class="badge b-bad">Cancelada</span>'; }
 
 function render() {
@@ -226,6 +226,7 @@ function viewColono() {
     <img src="${(typeof FOTOS !== 'undefined' && FOTOS.fracc) || ''}" style="width:100%;height:170px;object-fit:cover;display:block" alt="Fraccionamiento Las Palmas">
     <div style="position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(10,40,20,.78));color:#fff;padding:22px 14px 10px;font-weight:800;font-size:17px">Fraccionamiento Las Palmas</div>
   </div>
+  <div class="rules" style="margin:0 0 12px">👋 <b>¿Primera vez? Es muy fácil:</b> <b>1.</b> Elige tu casa aquí abajo · <b>2.</b> Elige el área que quieres usar · <b>3.</b> Toca un horario libre y confirma. ¡Y listo, queda apartado a tu nombre!</div>
   <h2>Tu casa</h2>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <select onchange="setCasa(this.value)">${S.houses.map(x => `<option value="${x.n}" ${x.n === V.casa ? 'selected' : ''}>${esc(x.direccion || ('Casa ' + x.n))}</option>`).join('')}</select>
@@ -270,19 +271,37 @@ function viewArea(a) {
   </div>
   <div class="days">${dias.map(f => { const oc = ocupacionDia(a, f); const sel = f === V.fechaSel; return `<div class="day ${sel ? 'on' : ''}" ${sel ? '' : 'style="background:' + colorOcup(oc.ratio) + '"'} onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}<br><span style="font-size:10.5px">${oc.bloqueado ? '🚫 Mant.' : oc.n === 0 ? 'Libre' : oc.n + ' reserva' + (oc.n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
   <p class="small">🟢 Libre · 🟡 Algunas reservas · 🟠 Varias · 🔴 Lleno o cerrado — toca un día para ver su detalle.</p>
+  ${V.conf && V.conf.areaId === a.id && V.conf.fecha === V.fechaSel ? (() => { const s = slots(a, V.fechaSel).find(x => x.hora === V.conf.hora); return `
+  <div style="background:#f0fdf4;border:2px solid #166534;border-radius:14px;padding:14px;margin:10px 0">
+    <div style="font-size:16.5px;font-weight:800;margin-bottom:4px">¿Apartamos este horario? 👇</div>
+    <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.fechaSel)}</b> · <b>${a.diaCompleto ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
+    A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : ''}</div>
+    <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
+      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">✔ Sí, apartar</button>
+      <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
+    </div>
+  </div>`; })() : ''}
   <p class="small" style="margin-bottom:8px">Horarios del <b>${fmtFecha(V.fechaSel)}</b> — ${houseByN(V.casa).deuda ? '<b style="color:#b91c1c">Tu casa tiene adeudo: puedes ver la disponibilidad pero no reservar.</b>' : 'toca un horario libre para apartar a nombre de <b>' + esc(etiquetaCasa(V.casa)) + '</b>.'}</p>
   <div class="slots">${sl.map(s => {
     if (s.estado === 'bloqueado') return `<button class="slot blocked" disabled><b>${s.etiqueta || fmtHora(s.hora)}</b>🚫 Cerrada por mantenimiento</button>`;
     if (s.estado === 'lleno') return `<button class="slot full" disabled><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Apartada · ${s.casas.map(etiquetaCasa).join(', ')}</button>`;
-    return `<button class="slot" onclick="reservar('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
+    return `<button class="slot" onclick="pedirConfirmacion('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre · toca para apartar${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
   }).join('')}</div>
   ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}`;
 }
 
-function reservar(areaId, fecha, hora) {
+function pedirConfirmacion(areaId, fecha, hora) { V.conf = { areaId, fecha, hora }; saveV(); render(); }
+function cancelarConf() { V.conf = null; saveV(); render(); }
+function confirmarReserva() {
+  if (!V.conf) return;
+  const { areaId, fecha, hora } = V.conf;
+  const a = areaById(areaId);
   const r = book(areaId, V.casa, fecha, hora);
-  if (!r.ok) { toast(r.msg); return; }
-  toast(r.pendiente ? '✔ Reserva enviada: quedó pendiente de aprobación de la administración.' : '✔ ¡Apartado! Tu reserva quedó confirmada.');
+  V.conf = null; saveV();
+  if (!r.ok) { toast(r.msg); render(); return; }
+  toast(r.pendiente
+    ? '✔ ¡Listo! Tu reserva del ' + a.nombre + ' (' + fmtFecha(fecha) + ') quedó enviada. La administración la aprueba y la verás en Mis reservas.'
+    : '✔ ¡Listo! Apartaste ' + a.nombre + ' el ' + fmtFecha(fecha) + (a.diaCompleto ? '' : ' a las ' + fmtHora(hora)) + '. Lo ves en Mis reservas.');
   render();
 }
 function cancelar(id) { cancelBooking(id); toast('Reserva cancelada. El horario quedó libre.'); render(); }
