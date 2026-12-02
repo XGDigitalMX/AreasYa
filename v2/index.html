@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÁreasYa — Reservas de áreas comunes</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  body { background: #f2f7f3; color: #1c2b21; }
+  header { background: linear-gradient(135deg, #14532d, #166534); color: #fff; padding: 14px 18px; }
+  header h1 { font-size: 23px; } header h1 span { color: #fbbf24; }
+  header p { font-size: 12.5px; opacity: .92; margin-top: 2px; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 14px; }
+  .roles { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .roles button { flex: 1; min-width: 120px; padding: 11px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; background: #dcebe0; color: #14532d; }
+  .roles button.on { background: #166534; color: #fff; }
+  .card { background: #fff; border: 1px solid #dbe7dd; border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(20,60,35,.06); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .area { background: #fff; border: 1px solid #dbe7dd; border-radius: 14px; overflow: hidden; cursor: pointer; }
+  .area .ph { height: 92px; display: flex; align-items: center; justify-content: center; font-size: 44px; background: linear-gradient(135deg, #bbf7d0, #86efac); }
+  .area .bd { padding: 11px 13px; } .area h3 { font-size: 16.5px; margin-bottom: 3px; }
+  .small { font-size: 12.5px; color: #5b6f60; }
+  .btn { background: #166534; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+  .btn.sec { background: #e7f0e9; color: #14532d; } .btn.rojo { background: #b91c1c; } .btn.sm { padding: 6px 11px; font-size: 13px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  input, select, textarea { width: 100%; padding: 9px 10px; border: 1.5px solid #c9dccd; border-radius: 9px; font-size: 14.5px; background: #fff; margin: 3px 0 9px; }
+  label { font-size: 13px; font-weight: 600; color: #39543f; }
+  .days { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 8px; }
+  .day { min-width: 62px; text-align: center; padding: 8px 4px; border-radius: 10px; border: 1.5px solid #c9dccd; background: #fff; cursor: pointer; font-size: 12px; }
+  .day.on { background: #166534; color: #fff; border-color: #166534; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .slot { padding: 11px 9px; border-radius: 11px; border: 1.5px solid #86c79a; background: #f0fdf4; cursor: pointer; font-size: 13px; text-align: left; }
+  .slot b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+  .slot.full { background: #fef2f2; border-color: #fca5a5; color: #7f1d1d; cursor: default; }
+  .slot.blocked { background: #f3f4f6; border-color: #d1d5db; color: #6b7280; cursor: default; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+  .b-ok { background: #dcfce7; color: #166534; } .b-pend { background: #fef9c3; color: #854d0e; }
+  .b-bad { background: #fee2e2; color: #991b1b; } .b-info { background: #dbeafe; color: #1e40af; } .b-mut { background: #e5e7eb; color: #374151; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #eef3ee; }
+  .row:last-child { border-bottom: 0; }
+  h2 { font-size: 18px; margin: 4px 0 10px; color: #14532d; }
+  .rules { background: #fffbeb; border: 1px solid #fde68a; border-radius: 11px; padding: 11px 13px; font-size: 13.5px; line-height: 1.6; margin-bottom: 11px; }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #14532d; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14.5px; max-width: 92vw; display: none; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .cald { border-radius: 10px; padding: 8px 4px; text-align: center; font-size: 12px; cursor: pointer; border: 1.5px solid #e2e8f0; background: #fff; }
+  .cald.on { outline: 3px solid #166534; }
+  .bar { height: 9px; background: #e7f0e9; border-radius: 99px; overflow: hidden; } .bar i { display: block; height: 100%; background: #16a34a; }
+  .cfg { border: 1px solid #dbe7dd; border-radius: 11px; padding: 11px; margin-bottom: 10px; }
+  .cfg .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .auth { max-width: 430px; margin: 26px auto; }
+  .err { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; border-radius: 10px; padding: 9px 12px; font-size: 13.5px; margin-bottom: 10px; display: none; }
+  .hero { border-radius: 14px; padding: 20px 16px; color: #fff; margin-bottom: 12px; background: linear-gradient(120deg, rgba(20,83,45,.88), rgba(22,101,52,.55)), #166534; }
+  .hero h2 { color: #fff; font-size: 21px; margin: 0; }
+</style>
+</head>
+<body>
+<header><h1>Áreas<span>Ya</span></h1><p id="sub">Reserva las áreas comunes sin llamadas ni pleitos</p></header>
+<div class="wrap" id="app"><p class="small">Cargando…</p></div>
+<div id="toast"></div>
+<script>
+const SUPABASE_URL = 'https://tyoplpwmgynwsgttodzp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR5b3BscHdtZ3lud3NndHRvZHpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMjY0ODYsImV4cCI6MjExMTgwMjQ4Nn0.IETzj2hvr38uP31DkwzZQRfq_y12__PiyRXSw5w7DV0';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const addDias = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const fmtFecha = iso => { const d = new Date(iso + 'T12:00:00'); return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + MESES[d.getMonth()]; };
+const fmtHora = h => { const [H, M] = String(h).slice(0, 5).split(':').map(Number); return ((H + 11) % 12 + 1) + ':' + pad(M) + ' ' + (H >= 12 ? 'pm' : 'am'); };
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3600); }
+
+let U = null;           // sesión
+let CTX = null;         // { platform, adminDevs:[], myHouse, dev, areas, houses, bookings, blocks, isAdmin }
+let V = { rol: null, areaSel: null, fechaSel: hoyISO(), conf: null, espArea: null, espFecha: null, diaCal: hoyISO(), authModo: 'login', regRol: 'colono', joinHouses: null, joinSlug: '' };
+
+function emojiArea(nombre) {
+  const n = nombre.toLowerCase();
+  if (n.includes('alberca') || n.includes('piscina')) return '🏊';
+  if (n.includes('palapa') || n.includes('asador')) return '🔥';
+  if (n.includes('salón') || n.includes('salon')) return '🎉';
+  if (n.includes('pádel') || n.includes('padel')) return '🎾';
+  if (n.includes('tenis')) return '🎾';
+  if (n.includes('cancha')) return '⚽';
+  if (n.includes('gimnasio') || n.includes('gym')) return '🏋️';
+  if (n.includes('juegos')) return '🛝';
+  return '🏡';
+}
+const areaById = id => CTX.areas.find(a => a.id === id);
+const houseById = id => CTX.houses.find(h => h.id === id);
+const etiquetaCasa = h => h ? h.direccion : '';
+
+// ---------- Motor de horarios (igual que la demo, datos de la nube) ----------
+function slots(area, fecha) {
+  if (CTX.blocks.some(b => b.area_id === area.id && b.fecha === fecha)) {
+    return [{ hora: '09:00', fin: '09:00', estado: 'bloqueado', etiqueta: '🚫 Cerrada por mantenimiento' }];
+  }
+  const del = CTX.bookings.filter(b => b.area_id === area.id && b.fecha === fecha && (b.estado === 'confirmada' || b.estado === 'pendiente'));
+  if (area.dia_completo) {
+    return [{ hora: '09:00', fin: '09:00', estado: del.length ? 'lleno' : 'libre', etiqueta: del.length ? 'Ya apartada' : 'Todo el día' }];
+  }
+  const out = [];
+  for (let h = area.abre; h + area.bloque_horas <= area.cierra; h += area.bloque_horas) {
+    const ini = pad(h) + ':00', finH = h + area.bloque_horas;
+    const n = del.filter(b => { const bh = Number(String(b.hora).slice(0, 2)); return bh <= h && h < bh + area.bloque_horas; }).length;
+    out.push({ hora: ini, fin: pad(finH) + ':00', estado: n >= area.aforo ? 'lleno' : 'libre', n });
+  }
+  return out;
+}
+function ocupacionDia(area, fecha) {
+  if (CTX.blocks.some(b => b.area_id === area.id && b.fecha === fecha)) return { n: 1, tot: 1, bloqueado: true };
+  const sl = slots(area, fecha);
+  return { n: sl.filter(s => s.estado === 'lleno').length, tot: sl.length, bloqueado: false };
+}
+function colorOcup(o) { if (o.bloqueado) return '#fecaca'; if (!o.tot || o.n === 0) return '#dcfce7'; const r = o.n / o.tot; return r >= 0.85 ? '#fecaca' : r >= 0.5 ? '#fed7aa' : '#fef9c3'; }
+function badgeEstado(e) { return e === 'confirmada' ? '<span class="badge b-ok">Confirmada</span>' : e === 'pendiente' ? '<span class="badge b-pend">Pendiente</span>' : e === 'rechazada' ? '<span class="badge b-bad">Rechazada</span>' : '<span class="badge b-mut">Cancelada</span>'; }
+</script>
+<script>
+// ---------- Autenticación y contexto ----------
+async function init() {
+  const { data } = await sb.auth.getSession();
+  U = data.session ? data.session.user : null;
+  if (!U) return viewAuth();
+  await cargarContexto();
+}
+async function cargarContexto() {
+  $app.innerHTML = '<p class="small">Cargando tu fraccionamiento…</p>';
+  const [pa, ad, mh] = await Promise.all([
+    sb.from('ay_platform_admins').select('user_id').eq('user_id', U.id).maybeSingle(),
+    sb.from('ay_admins').select('development_id').eq('user_id', U.id),
+    sb.from('ay_houses').select('*').eq('user_id', U.id).maybeSingle()
+  ]);
+  CTX = { platform: !!pa.data, adminDevs: (ad.data || []).map(r => r.development_id), myHouse: mh.data || null, dev: null, areas: [], houses: [], bookings: [], blocks: [], isAdmin: false };
+  let devId = CTX.myHouse ? CTX.myHouse.development_id : (CTX.adminDevs[0] || null);
+  if (!devId && CTX.platform) {
+    const { data } = await sb.from('ay_developments').select('*').order('created_at').limit(1);
+    devId = data && data[0] ? data[0].id : null;
+    if (devId) CTX.adminDevs = [devId];
+  }
+  if (!devId) return viewSinAcceso();
+  await cargarDev(devId);
+  V.rol = CTX.myHouse ? 'colono' : 'admin';
+  render();
+}
+async function cargarDev(devId) {
+  const [dv, ar, ho, bo, bl] = await Promise.all([
+    sb.from('ay_developments').select('*').eq('id', devId).single(),
+    sb.from('ay_areas').select('*').eq('development_id', devId).order('orden'),
+    sb.from('ay_houses').select('*').eq('development_id', devId).order('n'),
+    sb.from('ay_bookings').select('*').eq('development_id', devId).gte('fecha', addDias(hoyISO(), -7)).order('fecha'),
+    sb.from('ay_blocks').select('*').eq('development_id', devId)
+  ]);
+  CTX.dev = dv.data; CTX.areas = ar.data || []; CTX.houses = ho.data || []; CTX.bookings = bo.data || []; CTX.blocks = bl.data || [];
+  CTX.isAdmin = CTX.platform || CTX.adminDevs.includes(devId);
+  if (CTX.myHouse && CTX.myHouse.development_id === devId) CTX.myHouse = CTX.houses.find(h => h.id === CTX.myHouse.id) || CTX.myHouse;
+  document.getElementById('sub').textContent = CTX.dev.name + ' · Reserva las áreas comunes sin llamadas ni pleitos';
+}
+function viewAuth() {
+  const login = V.authModo === 'login';
+  $app.innerHTML = `<div class="auth"><div class="card">
+    <h2>${login ? 'Entrar a ÁreasYa' : 'Crear mi cuenta'}</h2>
+    <div class="err" id="authErr"></div>
+    <label>Correo electrónico</label><input id="auEmail" type="email" placeholder="tucorreo@ejemplo.com">
+    <label>Contraseña</label><input id="auPass" type="password" placeholder="Tu contraseña">
+    ${login ? '' : `<label>¿Quién eres?</label>
+    <select id="auRol" onchange="V.regRol=this.value; viewAuthSoft()">
+      <option value="colono" ${V.regRol === 'colono' ? 'selected' : ''}>🏠 Colono — vivo en un fraccionamiento que ya usa ÁreasYa</option>
+      <option value="admin" ${V.regRol === 'admin' ? 'selected' : ''}>🛠️ Mesa directiva — quiero dar de alta mi fraccionamiento</option>
+    </select>
+    <div id="regExtra">${V.regRol === 'admin'
+      ? '<label>Nombre del fraccionamiento</label><input id="auDevName" placeholder="Ej. Fraccionamiento Las Palmas">'
+      : '<label>Código del fraccionamiento (te lo da tu mesa directiva)</label><input id="auSlug" placeholder="Ej. las-palmas" value="' + esc(V.joinSlug) + '"><button class="btn sec sm" onclick="buscarCasas()">Buscar mi casa</button><div id="joinBox" style="margin-top:8px"></div>'}</div>`}
+    <button class="btn" style="width:100%;margin-top:4px" onclick="${login ? 'doLogin()' : 'doRegister()'}">${login ? 'Entrar' : 'Crear cuenta'}</button>
+    <p class="small" style="margin-top:11px;text-align:center">${login
+      ? '¿No tienes cuenta? <a href="#" onclick="V.authModo=\'registro\';viewAuth();return false">Regístrate aquí</a>'
+      : '¿Ya tienes cuenta? <a href="#" onclick="V.authModo=\'login\';viewAuth();return false">Entra aquí</a>'}</p>
+  </div></div>`;
+  if (!login && V.regRol === 'colono' && V.joinHouses) pintarJoinHouses();
+}
+function viewAuthSoft() { const e = document.getElementById('auEmail').value, p = document.getElementById('auPass').value; viewAuth(); document.getElementById('auEmail').value = e; document.getElementById('auPass').value = p; }
+function authError(msg) { const e = document.getElementById('authErr'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
+async function buscarCasas() {
+  const slug = document.getElementById('auSlug').value.trim().toLowerCase();
+  V.joinSlug = slug;
+  const box = document.getElementById('joinBox');
+  box.innerHTML = '<span class="small">Buscando…</span>';
+  const { data: r } = await sb.rpc('ay_join_info', { p_slug: slug });
+  if (!r || !r.ok) { box.innerHTML = '<span class="small" style="color:#991b1b">No encontré ese código. Pídele a tu mesa directiva el código exacto.</span>'; V.joinHouses = null; return; }
+  V.joinHouses = r.houses || []; V.joinDev = { id: r.dev_id, name: r.name };
+  pintarJoinHouses();
+}
+function pintarJoinHouses() {
+  const box = document.getElementById('joinBox'); if (!box) return;
+  if (!V.joinHouses || !V.joinHouses.length) { box.innerHTML = '<span class="small">Este fraccionamiento no tiene casas libres para reclamar. Habla con tu mesa directiva.</span>'; return; }
+  box.innerHTML = '<label>Elige tu casa (dirección)</label><select id="auHouse">' + V.joinHouses.map(h => '<option value="' + h.id + '">' + esc(h.direccion) + '</option>').join('') + '</select>';
+}
+async function doLogin() {
+  const email = document.getElementById('auEmail').value.trim(), pass = document.getElementById('auPass').value;
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+  if (error) return authError('No se pudo entrar: correo o contraseña incorrectos.');
+  U = data.user; await cargarContexto();
+}
+async function doRegister() {
+  const email = document.getElementById('auEmail').value.trim(), pass = document.getElementById('auPass').value;
+  if (pass.length < 6) return authError('La contraseña debe tener al menos 6 caracteres.');
+  const { data, error } = await sb.auth.signUp({ email, password: pass });
+  if (error) return authError('No se pudo crear la cuenta: ' + error.message);
+  U = data.user;
+  if (!U) return authError('Cuenta creada. Entra con tu correo y contraseña.');
+  if (V.regRol === 'admin') {
+    const name = document.getElementById('auDevName').value.trim();
+    if (!name) return authError('Escribe el nombre de tu fraccionamiento.');
+    const { data: r, error: e2 } = await sb.rpc('ay_create_development', { p_name: name });
+    if (e2 || !r.ok) return authError('La cuenta se creó, pero no el fraccionamiento. Entra de nuevo y avísanos.');
+    toast('✔ Fraccionamiento creado con 14 días de prueba. Tu código para los colonos es: ' + r.slug);
+  } else {
+    const houseSel = document.getElementById('auHouse');
+    if (!houseSel) return authError('Primero busca tu casa con el código del fraccionamiento.');
+    const { data: r, error: e2 } = await sb.rpc('ay_claim_house', { p_slug: V.joinSlug, p_house: houseSel.value });
+    if (e2 || !r.ok) return authError('La cuenta se creó, pero no se pudo ligar tu casa: ' + (r && r.msg ? r.msg : 'intenta entrando de nuevo.'));
+    toast('✔ ¡Bienvenido! Tu cuenta quedó ligada a tu casa.');
+  }
+  await cargarContexto();
+}
+async function doLogout() { await sb.auth.signOut(); U = null; CTX = null; V.rol = null; viewAuth(); }
+function viewSinAcceso() {
+  $app.innerHTML = `<div class="auth"><div class="card"><h2>Casi listo…</h2>
+  <p style="line-height:1.6">Tu cuenta existe, pero todavía no está ligada a una casa ni a un fraccionamiento como mesa directiva.</p>
+  <p class="small" style="margin:8px 0">Si eres colono, pídele a tu mesa directiva que te registre o sal y vuelve a registrarte con el código del fraccionamiento. Si eres mesa directiva, el fraccionamiento se crea al registrarte eligiendo «Mesa directiva».</p>
+  <button class="btn sec" onclick="doLogout()">Salir</button></div></div>`;
+}
+</script>
+<script>
+// ---------- Vista principal ----------
+function render() {
+  const tabs = [];
+  if (CTX.myHouse) tabs.push(['colono', '🏠 Colono']);
+  if (CTX.isAdmin) tabs.push(['admin', '🛠️ Administrador']);
+  if (CTX.platform) tabs.push(['plataforma', '⭐ Plataforma']);
+  if (!tabs.some(t => t[0] === V.rol)) V.rol = tabs[0][0];
+  const head = `<div class="roles">${tabs.map(t => `<button class="${V.rol === t[0] ? 'on' : ''}" onclick="V.rol='${t[0]}';V.areaSel=null;V.conf=null;render()">${t[1]}</button>`).join('')}
+  <button style="flex:0;min-width:52px" title="Salir" onclick="doLogout()">🚪</button></div>
+  ${CTX.dev.plan_status === 'suspendida' ? '<div class="card" style="background:#fef2f2;border-color:#fca5a5"><b>⏸️ Este fraccionamiento está suspendido por el momento.</b> <span class="small">Habla con la administración de la plataforma.</span></div>' : ''}`;
+  $app.innerHTML = head + (V.rol === 'colono' ? viewColono() : V.rol === 'admin' ? viewAdmin() : viewPlataforma());
+}
+function abrirArea(id) { V.areaSel = id; V.fechaSel = hoyISO(); V.conf = null; render(); window.scrollTo(0, 0); }
+function setFecha(f) { V.fechaSel = f; V.conf = null; render(); }
+function pedirConfirmacion(areaId, fecha, hora, especial) { V.conf = { areaId, fecha, hora, especial: !!especial }; render(); }
+function cancelarConf() { V.conf = null; render(); }
+function abrirEspecial(areaId) { V.espArea = areaId; if (!V.espFecha || V.espFecha <= hoyISO()) V.espFecha = addDias(hoyISO(), 60); render(); }
+function cerrarEspecial() { V.espArea = null; render(); }
+function setEspFecha(areaId, f) { V.espArea = areaId; V.espFecha = f; render(); }
+function tarjetaConf(a) {
+  if (!V.conf || V.conf.areaId !== a.id) return '';
+  const s = slots(a, V.conf.fecha).find(x => x.hora === V.conf.hora);
+  return `<div style="background:#f0fdf4;border:2px solid #166534;border-radius:14px;padding:14px;margin:10px 0">
+    <div style="font-size:16.5px;font-weight:800;margin-bottom:4px">¿Apartamos este horario? 👇</div>
+    <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.conf.fecha)}</b> · <b>${a.dia_completo ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
+    A nombre de <b>${esc(etiquetaCasa(CTX.myHouse))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${V.conf.especial ? ' · Es <b>fecha lejana</b>: queda como <b>solicitud especial a aprobación de la mesa directiva</b>, que decide si libera esa fecha para ti' : (a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : '')}</div>
+    <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
+      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">${V.conf.especial ? '✔ Sí, enviar solicitud' : '✔ Sí, apartar'}</button>
+      <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
+    </div></div>`;
+}
+async function confirmarReserva() {
+  const c = V.conf; if (!c) return;
+  const a = areaById(c.areaId);
+  const { data: r, error } = await sb.rpc('ay_book', { p_area: c.areaId, p_fecha: c.fecha, p_hora: c.hora, p_especial: c.especial });
+  V.conf = null;
+  if (error || !r.ok) { toast('⚠️ ' + (r && r.msg ? r.msg : 'No se pudo apartar.')); await cargarDev(CTX.dev.id); return render(); }
+  toast(r.especial ? '✔ ¡Solicitud enviada! La mesa directiva revisará tu fecha especial.' : r.estado === 'pendiente' ? '✔ ¡Listo! Tu reserva quedó enviada; la administración la aprueba.' : '✔ ¡Apartado! ' + a.nombre + ' · ' + fmtFecha(c.fecha) + '. Lo ves en Mis reservas.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function cancelarReserva(id) {
+  await sb.from('ay_bookings').update({ estado: 'cancelada' }).eq('id', id);
+  toast('Reserva cancelada. El horario quedó libre para los demás.');
+  await cargarDev(CTX.dev.id); render();
+}
+function viewColono() {
+  const casa = CTX.myHouse;
+  if (V.areaSel) return viewArea(areaById(V.areaSel));
+  const mias = CTX.bookings.filter(b => b.house_id === casa.id && b.fecha >= hoyISO() && (b.estado === 'confirmada' || b.estado === 'pendiente'))
+    .sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  return `
+  <div class="hero"><h2>${esc(CTX.dev.name)}</h2><p style="font-size:13px;opacity:.92">Tu casa: <b>${esc(casa.direccion)}</b> · ${casa.deuda ? '🔴 Con adeudo — regulariza tus cuotas para poder reservar' : '✅ Al corriente en tus cuotas'}</p></div>
+  <div class="card" style="background:#f0fdf4"><b>Es muy fácil 🙂</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <span class="badge b-ok" style="font-size:13px;padding:7px 12px">1️⃣ Elige el área</span><span class="badge b-ok" style="font-size:13px;padding:7px 12px">2️⃣ Elige día y horario libre</span><span class="badge b-ok" style="font-size:13px;padding:7px 12px">3️⃣ Confirma ✔</span></div></div>
+  <div class="grid">${CTX.areas.map(a => `<div class="area" onclick="abrirArea('${a.id}')"><div class="ph">${a.foto_url ? '<img src="' + esc(a.foto_url) + '" style="width:100%;height:100%;object-fit:cover">' : emojiArea(a.nombre)}</div>
+    <div class="bd"><h3>${esc(a.nombre)}</h3><div class="small">${a.dia_completo ? 'Se aparta el día completo' : 'Bloques de ' + a.bloque_horas + ' h · ' + fmtHora(pad(a.abre) + ':00') + ' a ' + fmtHora(pad(a.cierra) + ':00')}${a.costo ? ' · Renta $' + a.costo : ' · Sin costo'}</div></div></div>`).join('')}</div>
+  <div class="card" style="margin-top:12px"><h2>Mis reservas</h2>
+  ${mias.length ? mias.map(b => { const a = areaById(b.area_id); return `<div class="row"><div><b>${esc(a.nombre)}</b> · ${fmtFecha(b.fecha)} · ${a.dia_completo ? 'Todo el día' : fmtHora(b.hora)}<br>${badgeEstado(b.estado)}${b.especial ? ' <span class="badge b-info">⭐ Solicitud especial</span>' : ''}</div><button class="btn sec sm" onclick="cancelarReserva('${b.id}')">Cancelar</button></div>`; }).join('') : '<p class="small">Todavía no tienes reservas. Elige un área arriba para apartar 👆</p>'}
+  </div>`;
+}
+function viewArea(a) {
+  if (!a) { V.areaSel = null; return viewColono(); }
+  const casa = CTX.myHouse;
+  const dias = Array.from({ length: Math.min(31, Math.max(14, a.anticip)) }, (_, i) => addDias(hoyISO(), i));
+  const sl = slots(a, V.fechaSel);
+  return `<button class="btn sec sm" onclick="V.areaSel=null;V.conf=null;render()">← Volver a las áreas</button>
+  <div class="card" style="margin-top:10px">
+    <h2 style="margin-bottom:2px">${emojiArea(a.nombre)} ${esc(a.nombre)}</h2>
+    <div class="rules" style="margin-top:9px"><b>Reglamento de esta área</b><br>
+    🕐 ${a.dia_completo ? 'Se aparta el <b>día completo</b>' : 'Horario ' + fmtHora(pad(a.abre) + ':00') + ' a ' + fmtHora(pad(a.cierra) + ':00') + ' · bloques de ' + a.bloque_horas + ' hora(s)'}<br>
+    👥 Aforo: ${a.aforo} reserva(s) por horario<br>
+    💵 ${a.costo ? 'Renta <b>$' + a.costo + '</b> + depósito <b>$' + a.deposito + '</b> (se paga en administración)' : 'Sin costo'}<br>
+    📅 Se reserva con máximo <b>${a.anticip} días</b> de anticipación · Máximo ${a.max_activas} reservas activas${a.max_dia ? ' · ' + a.max_dia + ' por día' : ''}${a.max_semana ? ' · ' + a.max_semana + ' por semana' : ''}<br>
+    ${a.aprobacion ? '✋ Esta área requiere <b>aprobación de la administración</b>' : '✔ Apartado inmediato, sin aprobación'}</div>
+    ${V.espArea === a.id ? `<div class="rules" style="border-color:#166534;background:#f0fdf4"><b>📆 Solicitar una fecha lejana</b> — cumpleaños, bautizos, XV años… Elige la fecha y el horario: la mesa directiva decide si la libera para ti.
+      <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="date" style="width:auto" min="${addDias(hoyISO(), 1)}" value="${V.espFecha || ''}" onchange="setEspFecha('${a.id}', this.value)"><button class="btn sec sm" onclick="cerrarEspecial()">Cerrar</button></div>
+      ${V.espFecha ? '<p class="small" style="margin:9px 0 7px">Horarios del <b>' + fmtFecha(V.espFecha) + '</b> — toca uno libre para enviar tu solicitud:</p><div class="slots">' + slots(a, V.espFecha).map(s => {
+        if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
+        if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
+        return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>' + (a.dia_completo ? '📩 Toca aquí para ENVIAR tu solicitud' : 'Libre · toca para enviar tu solicitud') + '</button>';
+      }).join('') + '</div>' : ''}${tarjetaConf(a)}</div>`
+    : `<button class="btn sec" style="width:100%;margin:2px 0 10px;padding:12px" onclick="abrirEspecial('${a.id}')">📆 ¿Tu evento es en una fecha más lejana? Toca aquí para solicitarla</button>`}
+    <p class="small" style="margin-bottom:4px">Toca un día para ver sus horarios. 🟢 Libre · 🟡 Algunas reservas · 🟠 Más de la mitad · 🔴 Lleno o cerrado</p>
+    <div class="days">${dias.map(f => { const o = ocupacionDia(a, f); const d = new Date(f + 'T12:00:00'); return `<div class="day ${f === V.fechaSel ? 'on' : ''}" style="background:${f === V.fechaSel ? '' : colorOcup(o)}" onclick="setFecha('${f}')"><b>${pad(d.getDate())}</b><br>${DIAS[d.getDay()].slice(0, 3)}<br><span style="font-size:10.5px">${o.bloqueado ? '🚫 Cerrado' : o.n === 0 ? 'Libre' : o.n + ' reserva' + (o.n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
+    ${casa.deuda ? '<div class="rules" style="background:#fef2f2;border-color:#fca5a5">🔴 <b>Tu casa tiene un adeudo.</b> Mientras tengas adeudo no puedes reservar. Regulariza tus cuotas con la administración.</div>' : ''}
+    ${tarjetaConf(a)}
+    <p style="font-weight:700;margin:6px 0 8px">Horarios del ${fmtFecha(V.fechaSel)}</p>
+    <div class="slots">${sl.map(s => {
+      if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
+      if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada' + (s.n ? ' · ' + s.n + ' reserva(s)' : '') + '</button>';
+      return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.fechaSel + '\',\'' + s.hora + '\')"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Libre · toca para apartar</button>';
+    }).join('')}</div>
+  </div>`;
+}
+</script>
+<script>
+// ---------- Administrador (mesa directiva) y plataforma ----------
+async function aprobar(id, estado) {
+  await sb.from('ay_bookings').update({ estado }).eq('id', id);
+  toast(estado === 'confirmada' ? '✔ Reserva aprobada.' : 'Reserva rechazada.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function toggleDeuda(houseId, deuda) {
+  await sb.from('ay_houses').update({ deuda: !deuda }).eq('id', houseId);
+  toast(!deuda ? 'Casa marcada CON adeudo: no podrá reservar.' : 'Casa marcada al corriente.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function guardarCfg(areaId) {
+  const g = id => document.getElementById(id).value;
+  const num = (id, def) => { const v = parseInt(g(id), 10); return isNaN(v) ? def : v; };
+  const upd = {
+    nombre: g('cfg-nombre-' + areaId).trim(), foto_url: g('cfg-foto-' + areaId).trim() || null,
+    abre: num('cfg-abre-' + areaId, 8), cierra: num('cfg-cierra-' + areaId, 20),
+    bloque_horas: Math.max(1, num('cfg-bloque-' + areaId, 2)), dia_completo: document.getElementById('cfg-dia-' + areaId).checked,
+    aforo: Math.max(1, num('cfg-aforo-' + areaId, 1)), costo: num('cfg-costo-' + areaId, 0), deposito: num('cfg-dep-' + areaId, 0),
+    anticip: Math.max(1, num('cfg-anticip-' + areaId, 7)), max_activas: Math.max(1, num('cfg-maxact-' + areaId, 2)),
+    max_dia: num('cfg-maxdia-' + areaId, 0), max_semana: num('cfg-maxsem-' + areaId, 0),
+    aprobacion: document.getElementById('cfg-aprob-' + areaId).checked
+  };
+  const { error } = await sb.from('ay_areas').update(upd).eq('id', areaId);
+  toast(error ? '⚠️ No se pudo guardar.' : '✔ Reglas de ' + upd.nombre + ' guardadas.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function nuevaArea() {
+  const nombre = document.getElementById('na-nombre').value.trim();
+  if (!nombre) return toast('Escribe el nombre del área.');
+  const { error } = await sb.from('ay_areas').insert({ development_id: CTX.dev.id, nombre, orden: CTX.areas.length + 1 });
+  toast(error ? '⚠️ No se pudo crear.' : '✔ Área creada. Ajusta sus reglas en Configuración.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function borrarArea(id, nombre) {
+  if (!confirm('¿Borrar el área «' + nombre + '» y todas sus reservas?')) return;
+  await sb.from('ay_areas').delete().eq('id', id);
+  await cargarDev(CTX.dev.id); render();
+}
+async function addBloqueo() {
+  const areaId = document.getElementById('bl-area').value, fecha = document.getElementById('bl-fecha').value, motivo = document.getElementById('bl-motivo').value.trim();
+  if (!fecha) return toast('Elige la fecha del bloqueo.');
+  const { error } = await sb.from('ay_blocks').insert({ development_id: CTX.dev.id, area_id: areaId, fecha, motivo: motivo || null });
+  toast(error ? '⚠️ No se pudo bloquear.' : '✔ Día bloqueado por mantenimiento.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function quitarBloqueo(id) { await sb.from('ay_blocks').delete().eq('id', id); await cargarDev(CTX.dev.id); render(); }
+async function addCasa() {
+  const dir = document.getElementById('cs-dir').value.trim();
+  if (!dir) return toast('Escribe la dirección de la casa.');
+  const n = Math.max(0, ...CTX.houses.map(h => h.n)) + 1;
+  const { error } = await sb.from('ay_houses').insert({ development_id: CTX.dev.id, n, direccion: dir });
+  toast(error ? '⚠️ No se pudo agregar.' : '✔ Casa agregada: ' + dir);
+  await cargarDev(CTX.dev.id); render();
+}
+function parseCasas(texto) {
+  return texto.split(/\r?\n/).map(l => l.split(/[,;\t]/).map(c => c.trim())).filter(c => c[0] && !/^direcci/i.test(c[0]))
+    .map(c => ({ direccion: c[0], deuda: /^(s[ií]|debe|moroso|adeudo)/i.test(c[1] || '') }));
+}
+async function importarCasas(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  let filas = [];
+  if (/\.csv$/i.test(f.name)) { filas = parseCasas(await f.text()); }
+  else {
+    const wb = XLSX.read(await f.arrayBuffer());
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    filas = XLSX.utils.sheet_to_json(ws, { header: 1 }).filter(r => r[0] && !/^direcci/i.test(String(r[0])))
+      .map(r => ({ direccion: String(r[0]).trim(), deuda: /^(s[ií]|debe|moroso|adeudo)/i.test(String(r[1] || '')) }));
+  }
+  if (!filas.length) return toast('No encontré casas en el archivo.');
+  let n = Math.max(0, ...CTX.houses.map(h => h.n));
+  const ins = filas.map(r => ({ development_id: CTX.dev.id, n: ++n, direccion: r.direccion, deuda: r.deuda }));
+  const { error } = await sb.from('ay_houses').insert(ins);
+  toast(error ? '⚠️ No se pudieron importar.' : '✔ ' + ins.length + ' casas importadas.');
+  await cargarDev(CTX.dev.id); render();
+}
+function plantillaCasas() {
+  const blob = new Blob(['Direccion,Adeudo\nRoble 101,No\nRoble 103,Si\nNogal 110,No'], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'plantilla-casas.csv'; a.click();
+}
+function setDiaCal(f) { V.diaCal = f; render(); }
+function semanaDe(iso) { const d = new Date(iso + 'T12:00:00'); const lunes = addDias(iso, -((d.getDay() + 6) % 7)); return Array.from({ length: 7 }, (_, i) => addDias(lunes, i)); }
+function viewAdmin() {
+  const pend = CTX.bookings.filter(b => b.estado === 'pendiente').sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  const prox = CTX.bookings.filter(b => b.fecha >= hoyISO() && (b.estado === 'confirmada' || b.estado === 'pendiente')).sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
+  const semana = semanaDe(hoyISO());
+  const detalle = CTX.bookings.filter(b => b.fecha === V.diaCal && b.estado !== 'cancelada' && b.estado !== 'rechazada').sort((x, y) => x.hora.localeCompare(y.hora));
+  const bloquesDia = CTX.blocks.filter(b => b.fecha === V.diaCal);
+  const porArea = CTX.areas.map(a => ({ a, n: CTX.bookings.filter(b => b.area_id === a.id && (b.estado === 'confirmada' || b.estado === 'pendiente')).length }));
+  const maxN = Math.max(1, ...porArea.map(x => x.n));
+  return `
+  <div class="card"><h2>Reservas por aprobar (${pend.length})</h2>
+  ${pend.length ? pend.map(b => { const a = areaById(b.area_id), h = houseById(b.house_id); return `<div class="row"><div><b>${esc(a.nombre)}</b> · ${esc(h ? h.direccion : '')} · ${fmtFecha(b.fecha)}${b.especial ? ' <span class="badge b-info">⭐ Fecha especial</span>' : ''}</div><span><button class="btn sm" onclick="aprobar('${b.id}','confirmada')">Aprobar</button> <button class="btn rojo sm" onclick="aprobar('${b.id}','rechazada')">Rechazar</button></span></div>`; }).join('') : '<p class="small">No hay reservas esperando aprobación.</p>'}</div>
+  <div class="card"><h2>📅 Calendario semanal</h2>
+    <div class="cal">${semana.map(f => { let n = 0, tot = 0; CTX.areas.forEach(a => { const o = ocupacionDia(a, f); n += o.n; tot += o.tot; }); const d = new Date(f + 'T12:00:00'); return `<div class="cald ${f === V.diaCal ? 'on' : ''}" style="background:${colorOcup({ n, tot })}" onclick="setDiaCal('${f}')"><b>${pad(d.getDate())}</b><br>${DIAS[d.getDay()].slice(0, 3)}<br><span style="font-size:10.5px">${n === 0 ? 'Libre' : n + ' reserva' + (n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
+    <p class="small" style="margin:9px 0 4px">Detalle del <b>${fmtFecha(V.diaCal)}</b> (todas las áreas):</p>
+    ${detalle.length ? detalle.map(b => { const a = areaById(b.area_id), h = houseById(b.house_id); return `<div class="row"><div><b>${esc(a.nombre)}</b> · ${esc(h ? h.direccion : '')} · ${a.dia_completo ? 'Todo el día' : fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`; }).join('') : '<p class="small">Sin reservas este día.</p>'}
+    ${bloquesDia.map(b => '<p class="small">🚫 <b>' + esc(areaById(b.area_id).nombre) + '</b> cerrada por mantenimiento' + (b.motivo ? ' — ' + esc(b.motivo) : '') + '</p>').join('')}
+  </div>
+  <div class="card"><h2>Próximas reservas</h2>
+  ${prox.length ? prox.map(b => { const a = areaById(b.area_id), h = houseById(b.house_id); return `<div class="row"><div><b>${esc(a.nombre)}</b> · ${esc(h ? h.direccion : '')} · ${fmtFecha(b.fecha)}${a.dia_completo ? '' : ' · ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`; }).join('') : '<p class="small">Sin reservas próximas.</p>'}</div>
+  <div class="card"><h2>Uso por área</h2>
+  ${porArea.map(x => `<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between"><span>${esc(x.a.nombre)}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n / maxN * 100)}%"></i></div></div>`).join('')}</div>
+  <div class="card"><h2>⚙️ Configuración de áreas</h2>
+  ${CTX.areas.map(a => `<div class="cfg"><b>${esc(a.nombre)}</b>
+    <div class="g" style="margin-top:7px">
+      <div><label>Nombre</label><input id="cfg-nombre-${a.id}" value="${esc(a.nombre)}"></div>
+      <div><label>Foto (URL, opcional)</label><input id="cfg-foto-${a.id}" value="${esc(a.foto_url || '')}" placeholder="https://…"></div>
+      <div><label>Abre (hora)</label><input id="cfg-abre-${a.id}" type="number" value="${a.abre}"></div>
+      <div><label>Cierra (hora)</label><input id="cfg-cierra-${a.id}" type="number" value="${a.cierra}"></div>
+      <div><label>Bloque (horas)</label><input id="cfg-bloque-${a.id}" type="number" value="${a.bloque_horas}"></div>
+      <div><label>Aforo por horario</label><input id="cfg-aforo-${a.id}" type="number" value="${a.aforo}"></div>
+      <div><label>Renta $</label><input id="cfg-costo-${a.id}" type="number" value="${a.costo}"></div>
+      <div><label>Depósito $</label><input id="cfg-dep-${a.id}" type="number" value="${a.deposito}"></div>
+      <div><label>Anticipación (días)</label><input id="cfg-anticip-${a.id}" type="number" value="${a.anticip}"></div>
+      <div><label>Máx. activas por casa</label><input id="cfg-maxact-${a.id}" type="number" value="${a.max_activas}"></div>
+      <div><label>Máx. por día (0 = sin límite)</label><input id="cfg-maxdia-${a.id}" type="number" value="${a.max_dia}"></div>
+      <div><label>Máx. por semana (0 = sin límite)</label><input id="cfg-maxsem-${a.id}" type="number" value="${a.max_semana}"></div>
+    </div>
+    <label style="display:block;margin:4px 0"><input type="checkbox" id="cfg-dia-${a.id}" style="width:auto" ${a.dia_completo ? 'checked' : ''}> Se aparta el día completo</label>
+    <label style="display:block;margin:4px 0"><input type="checkbox" id="cfg-aprob-${a.id}" style="width:auto" ${a.aprobacion ? 'checked' : ''}> Requiere aprobación de la administración</label>
+    <button class="btn sm" onclick="guardarCfg('${a.id}')">Guardar reglas</button>
+    <button class="btn rojo sm" onclick="borrarArea('${a.id}','${esc(a.nombre)}')">Borrar área</button>
+  </div>`).join('')}
+  <div style="display:flex;gap:8px"><input id="na-nombre" placeholder="Nombre de la nueva área (ej. Cancha de básquet)"><button class="btn sec" onclick="nuevaArea()">+ Agregar área</button></div></div>
+  <div class="card"><h2>Bloquear por mantenimiento</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">
+      <div><label>Área</label><select id="bl-area">${CTX.areas.map(a => '<option value="' + a.id + '">' + esc(a.nombre) + '</option>').join('')}</select></div>
+      <div><label>Fecha</label><input id="bl-fecha" type="date"></div>
+      <div><label>Motivo</label><input id="bl-motivo" placeholder="Ej. mantenimiento"></div>
+    </div>
+    <button class="btn sec" onclick="addBloqueo()">Bloquear ese día</button>
+    ${CTX.blocks.filter(b => b.fecha >= hoyISO()).sort((x, y) => x.fecha.localeCompare(y.fecha)).map(b => `<div class="row"><div>🚫 <b>${esc(areaById(b.area_id).nombre)}</b> · ${fmtFecha(b.fecha)}${b.motivo ? ' — ' + esc(b.motivo) : ''}</div><button class="btn sec sm" onclick="quitarBloqueo('${b.id}')">Quitar</button></div>`).join('')}
+  </div>
+  <div class="card"><h2>🏠 Casas y direcciones</h2>
+    <p class="small" style="margin-bottom:8px">El colono se registra con el código del fraccionamiento (<b>${esc(CTX.dev.slug)}</b>) y reclama su casa de esta lista. Importa el padrón desde Excel o CSV: columna 1 = dirección, columna 2 = adeudo (Sí/No).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:9px">
+      <input id="cs-dir" placeholder="Dirección nueva (ej. Roble 201)" style="flex:1;min-width:180px;margin:0">
+      <button class="btn sec" onclick="addCasa()">+ Agregar casa</button>
+      <label class="btn sec" style="cursor:pointer;margin:0">⬆ Importar casas<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="importarCasas(event)"></label>
+      <button class="btn sec" onclick="plantillaCasas()">Descargar plantilla</button>
+    </div>
+    ${CTX.houses.map(h => `<div class="row"><div>${esc(h.direccion)}</div><span>${h.user_id ? '<span class="badge b-ok">Con cuenta</span>' : '<span class="badge b-mut">Sin cuenta</span>'}</span></div>`).join('')}
+  </div>
+  <div class="card"><h2>Semáforo de pagos</h2>
+    <p class="small" style="margin-bottom:7px">Información interna de la administración: el colono solo ve el estatus de su propia casa. Quien tiene adeudo no puede reservar.</p>
+    ${CTX.houses.map(h => `<div class="row"><div>${esc(h.direccion)}</div><span>${h.deuda ? '<span class="badge b-bad">🔴 Con adeudo</span>' : '<span class="badge b-ok">✅ Al corriente</span>'} <button class="btn sec sm" onclick="toggleDeuda('${h.id}', ${h.deuda})">Cambiar</button></span></div>`).join('')}
+  </div>`;
+}
+async function setPlan(devId, status) {
+  const { data: r } = await sb.rpc('ay_set_plan', { p_dev: devId, p_status: status, p_until: null });
+  toast(r && r.ok ? '✔ Cambios guardados.' : '⚠️ No se pudo cambiar el plan.');
+  viewPlataformaLoad();
+}
+async function viewPlataformaLoad() {
+  const res = await sb.from('ay_developments').select('*');
+  V.platDevs = res.data || [];
+  render();
+}
+function viewPlataforma() {
+  if (!V.platDevs) { viewPlataformaLoad(); return '<div class="card"><p class="small">Cargando fraccionamientos…</p></div>'; }
+  return `<div class="card"><h2>⭐ Fraccionamientos en ÁreasYa</h2>
+  ${V.platDevs.length ? V.platDevs.map(d => `<div class="row"><div><b>${esc(d.name)}</b><br><span class="small">código: ${esc(d.slug)} · vence: ${d.paid_until}</span></div><span>${d.plan_status === 'suspendida' ? '<span class="badge b-bad">Suspendida</span>' : '<span class="badge b-ok">Activa</span>'} <button class="btn sec sm" onclick="setPlan('${d.id}','${d.plan_status === 'suspendida' ? 'activa' : 'suspendida'}')">${d.plan_status === 'suspendida' ? 'Reactivar' : 'Suspender'}</button></span></div>`).join('') : '<p class="small">Aún no hay fraccionamientos registrados.</p>'}
+  </div>`;
+}
+init();
+</script>
+</body>
+</html>
