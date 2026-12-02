@@ -292,7 +292,7 @@ function viewArea(a) {
     ${V.espFecha ? (() => { const es = slots(a, V.espFecha); return '<p class="small" style="margin:9px 0 7px">Horarios del <b>' + fmtFecha(V.espFecha) + '</b> — toca uno libre para enviar tu solicitud:</p><div class="slots">' + es.map(s => {
       if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
       if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
-      return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Libre · toca para solicitar</button>';
+      return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>' + (a.diaCompleto ? '📩 Toca aquí para ENVIAR tu solicitud' : 'Libre · toca para enviar tu solicitud') + '</button>';
     }).join('') + '</div>'; })() : ''}
   </div>` : `
   <button class="btn sec" style="width:100%;margin:2px 0 10px;padding:12px" onclick="abrirEspecial('${a.id}')">📆 ¿Tu evento es en una fecha más lejana? Toca aquí para solicitarla</button>`}
@@ -304,7 +304,7 @@ function viewArea(a) {
     <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.fechaSel)}</b> · <b>${a.diaCompleto ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
     A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${V.conf.especial ? ' · Es <b>fecha lejana</b>: queda como <b>solicitud especial a aprobación de la mesa directiva</b>, que decide si libera esa fecha para ti' : (a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : '')}</div>
     <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
-      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">✔ Sí, apartar</button>
+      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">${V.conf.especial ? '✔ Sí, enviar solicitud' : '✔ Sí, apartar'}</button>
       <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
     </div>
   </div>`; })() : ''}
