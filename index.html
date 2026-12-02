@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÁreasYa — Reservas de áreas comunes</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f2f7f3; color: #1c2b21; }
+  header { background: #14532d; color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  header .brand { font-size: 22px; font-weight: 800; letter-spacing: .3px; }
+  header .brand span { color: #fbbf24; }
+  header .sub { font-size: 12.5px; opacity: .85; margin-top: 2px; }
+  .tabs { display: flex; gap: 8px; padding: 12px 16px 0; max-width: 980px; margin: 0 auto; }
+  .tabs button { flex: 1; padding: 11px; border: 0; border-radius: 12px 12px 0 0; font-size: 15px; font-weight: 700; cursor: pointer; background: #dcebe0; color: #14532d; }
+  .tabs button.on { background: #fff; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; background: transparent; }
+  .panel { background: #fff; border-radius: 0 0 14px 14px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  h2 { font-size: 18px; margin: 14px 0 8px; color: #14532d; }
+  h2:first-child { margin-top: 0; }
+  .card { background: #fff; border: 1px solid #e2e8e4; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .area img { width: 100%; height: 130px; object-fit: cover; display: block; }
+  .area .body { padding: 12px; }
+  .area h3 { font-size: 16.5px; margin-bottom: 4px; }
+  .meta { font-size: 13px; color: #51665a; line-height: 1.5; }
+  .price { font-weight: 800; color: #166534; }
+  .btn { display: inline-block; background: #166534; color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+  .btn.sec { background: #e7efe9; color: #14532d; }
+  .btn.warn { background: #b91c1c; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.sm { padding: 6px 11px; font-size: 13px; border-radius: 8px; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .b-ok { background: #dcfce7; color: #166534; }
+  .b-bad { background: #fee2e2; color: #b91c1c; }
+  .b-wait { background: #fef3c7; color: #92400e; }
+  .b-info { background: #e0f2fe; color: #0369a1; }
+  select, input[type=date] { padding: 10px; border: 1.5px solid #cbd5d0; border-radius: 10px; font-size: 15px; background: #fff; }
+  .status { display: flex; gap: 10px; align-items: center; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 12px; margin: 10px 0 16px; flex-wrap: wrap; }
+  .status.bad { background: #fef2f2; border-color: #fecaca; }
+  .rules { background: #f8faf8; border: 1px dashed #b7cdc0; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.65; margin: 10px 0; }
+  .days { display: flex; gap: 7px; overflow-x: auto; padding: 6px 2px 10px; }
+  .day { min-width: 62px; text-align: center; border: 1.5px solid #cbd5d0; border-radius: 11px; padding: 8px 4px; cursor: pointer; background: #fff; font-size: 12.5px; }
+  .day.on { background: #166534; color: #fff; border-color: #166534; font-weight: 700; }
+  .day .d { font-size: 17px; font-weight: 800; display: block; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+  .slot { border: 1.5px solid #bbf7d0; background: #f0fdf4; border-radius: 11px; padding: 10px; font-size: 13.5px; text-align: left; cursor: pointer; width: 100%; }
+  .slot b { display: block; font-size: 14.5px; }
+  .slot.full { background: #f3f4f6; border-color: #e5e7eb; color: #6b7280; cursor: not-allowed; }
+  .slot.blocked { background: #fef2f2; border-color: #fecaca; color: #b91c1c; cursor: not-allowed; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef2ef; flex-wrap: wrap; }
+  .row:last-child { border-bottom: 0; }
+  .small { font-size: 12.5px; color: #51665a; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; background: #14532d; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14.5px; box-shadow: 0 6px 20px rgba(0,0,0,.25); display: none; z-index: 50; max-width: 92vw; text-align: center; }
+  .houses { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .house { border: 1.5px solid #e2e8e4; border-radius: 11px; padding: 9px; text-align: center; font-size: 13px; }
+  .house button { margin-top: 6px; width: 100%; }
+  .bar { display: flex; align-items: center; gap: 9px; font-size: 13.5px; margin: 5px 0; }
+  .bar .track { flex: 1; background: #e7efe9; height: 12px; border-radius: 6px; overflow: hidden; }
+  .bar .fill { background: #166534; height: 100%; }
+  .demo-tag { background: #fbbf24; color: #78350f; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Áreas<span>Ya</span><span class="demo-tag">DEMO</span></div>
+  <div class="sub">Fraccionamiento Las Palmas · Reserva las áreas comunes sin llamadas ni pleitos</div>
+</header>
+<div class="tabs">
+  <button id="tab-colono" onclick="setRol('colono')">🏠 Colono</button>
+  <button id="tab-admin" onclick="setRol('admin')">🛠️ Administrador</button>
+</div>
+<main><div class="panel" id="app"></div></main>
+<div class="toast" id="toast"></div>
+
+<script src="fotos.js"></script>
+<script>
+'use strict';
+/* ================= ÁreasYa — demo local (V1) ================= */
+const LS = 'areasyav1';
+const LS_VISTA = 'areasyav1-vista';
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const hoyISO = () => iso(new Date());
+const addDias = (isoStr, n) => { const d = new Date(isoStr + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+const fmtFecha = isoStr => new Date(isoStr + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtHora = h => { const [H, M] = h.split(':').map(Number); const ap = H >= 12 ? 'pm' : 'am'; const h12 = H % 12 || 12; return h12 + ':' + pad(M) + ' ' + ap; };
+
+function seed() {
+  const t = hoyISO();
+  let id = 1;
+  const bk = (areaId, casa, dias, hora, estado) => ({ id: id++, areaId, casa, fecha: addDias(t, dias), hora, estado: estado || 'confirmada' });
+  return {
+    houses: Array.from({ length: 24 }, (_, i) => ({ n: i + 1, deuda: [5, 11, 17].includes(i + 1) })),
+    areas: [
+      { id: 'alberca', nombre: 'Alberca', foto: 'alberca', abre: 8, cierra: 20, bloqueH: 2, aforo: 20, costo: 0, deposito: 0, anticip: 7, maxAct: 2, aprobacion: false, desc: 'Bloques de 2 horas · hasta 20 personas por bloque' },
+      { id: 'palapa', nombre: 'Palapa con asador', foto: 'palapa', abre: 10, cierra: 22, bloqueH: 4, aforo: 1, costo: 150, deposito: 200, anticip: 15, maxAct: 1, aprobacion: false, desc: 'Bloques de 4 horas · incluye asador y mesas' },
+      { id: 'salon-grande', nombre: 'Salón Grande', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 1500, deposito: 1000, anticip: 30, maxAct: 1, aprobacion: true, desc: 'Día completo · hasta 120 personas · requiere aprobación' },
+      { id: 'salon-chico', nombre: 'Salón Pequeño', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 800, deposito: 500, anticip: 30, maxAct: 1, aprobacion: true, desc: 'Día completo · hasta 40 personas · requiere aprobación' },
+      { id: 'padel', nombre: 'Cancha de Pádel', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, aprobacion: false, desc: 'Bloques de 1 hora' },
+      { id: 'tenis', nombre: 'Cancha de Tenis', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, aprobacion: false, desc: 'Bloques de 1 hora' },
+    ],
+    bookings: [
+      bk('alberca', 3, 0, '10:00'), bk('alberca', 8, 0, '16:00'), bk('alberca', 21, 1, '12:00'),
+      bk('palapa', 7, 1, '14:00'), bk('palapa', 12, 3, '10:00'),
+      bk('salon-grande', 2, 5, '09:00'), bk('salon-grande', 9, 2, '09:00', 'pendiente'),
+      bk('salon-chico', 14, 4, '09:00'),
+      bk('padel', 4, 0, '18:00'), bk('padel', 15, 0, '19:00'), bk('tenis', 6, 1, '08:00'),
+    ],
+    blocks: [{ areaId: 'alberca', fecha: addDias(t, 2) }],
+  };
+}
+function load() { try { return JSON.parse(localStorage.getItem(LS)); } catch (e) { return null; } }
+function save() { localStorage.setItem(LS, JSON.stringify(S)); }
+let S = load(); if (!S || !S.areas) { S = seed(); save(); }
+
+let V = JSON.parse(localStorage.getItem(LS_VISTA) || '{}');
+V = Object.assign({ rol: 'colono', casa: 12, areaSel: null, fechaSel: hoyISO() }, V);
+function saveV() { localStorage.setItem(LS_VISTA, JSON.stringify(V)); }
+
+/* ---------- lógica de reservas ---------- */
+const areaById = id => S.areas.find(a => a.id === id);
+const houseByN = n => S.houses.find(h => h.n === Number(n));
+const estaBloqueada = (areaId, fecha) => S.blocks.some(b => b.areaId === areaId && b.fecha === fecha);
+
+function slots(area, fecha) {
+  const rangos = [];
+  if (area.diaCompleto) rangos.push({ hora: pad(area.abre) + ':00', fin: pad(area.cierra) + ':00', etiqueta: 'Todo el día' });
+  else for (let h = area.abre; h + area.bloqueH <= area.cierra; h += area.bloqueH)
+    rangos.push({ hora: pad(h) + ':00', fin: pad(h + area.bloqueH) + ':00' });
+  const bloqueado = estaBloqueada(area.id, fecha);
+  return rangos.map(r => {
+    const ocup = S.bookings.filter(b => b.areaId === area.id && b.fecha === fecha && b.hora === r.hora && b.estado !== 'cancelada');
+    return Object.assign({}, r, {
+      ocupados: ocup.length, casas: ocup.map(b => b.casa),
+      estado: bloqueado ? 'bloqueado' : (ocup.length >= (area.aforo || 1) ? 'lleno' : 'libre'),
+    });
+  });
+}
+function activasDe(casa, areaId) {
+  const t = hoyISO();
+  return S.bookings.filter(b => b.casa === Number(casa) && b.areaId === areaId && b.estado !== 'cancelada' && b.fecha >= t).length;
+}
+function canBook(area, casa, fecha) {
+  const h = houseByN(casa);
+  if (!h) return { ok: false, msg: 'Elige tu casa primero.' };
+  if (h.deuda) return { ok: false, msg: 'Tu casa tiene un adeudo: regulariza tus cuotas con la administración para poder reservar.' };
+  if (fecha < hoyISO()) return { ok: false, msg: 'Esa fecha ya pasó.' };
+  if (fecha > addDias(hoyISO(), area.anticip)) return { ok: false, msg: 'Esta área se reserva con máximo ' + area.anticip + ' días de anticipación.' };
+  if (activasDe(casa, area.id) >= area.maxAct) return { ok: false, msg: 'Tu casa ya tiene ' + area.maxAct + ' reserva(s) activa(s) en esta área (el límite del reglamento).' };
+  return { ok: true };
+}
+function book(areaId, casa, fecha, hora) {
+  const area = areaById(areaId);
+  const chk = canBook(area, casa, fecha);
+  if (!chk.ok) return chk;
+  const sl = slots(area, fecha).find(x => x.hora === hora);
+  if (!sl || sl.estado !== 'libre') return { ok: false, msg: 'Ese horario ya no está libre.' };
+  const id = Math.max(0, ...S.bookings.map(b => b.id)) + 1;
+  S.bookings.push({ id, areaId, casa: Number(casa), fecha, hora, estado: area.aprobacion ? 'pendiente' : 'confirmada' });
+  save();
+  return { ok: true, pendiente: !!area.aprobacion };
+}
+function cancelBooking(id) { const b = S.bookings.find(x => x.id === id); if (b) { b.estado = 'cancelada'; save(); } }
+</script>
+<script>
+/* ---------- vistas ---------- */
+const $app = document.getElementById('app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3400); }
+function setRol(r) { V.rol = r; V.areaSel = null; saveV(); render(); }
+function setCasa(n) { V.casa = Number(n); saveV(); render(); }
+function abrirArea(id) { V.areaSel = id; V.fechaSel = hoyISO(); saveV(); render(); }
+function cerrarArea() { V.areaSel = null; saveV(); render(); }
+function setFecha(f) { V.fechaSel = f; saveV(); render(); }
+function badgeEstado(e) { return e === 'confirmada' ? '<span class="badge b-ok">Confirmada</span>' : e === 'pendiente' ? '<span class="badge b-wait">Pendiente de aprobación</span>' : '<span class="badge b-bad">Cancelada</span>'; }
+
+function render() {
+  document.getElementById('tab-colono').classList.toggle('on', V.rol === 'colono');
+  document.getElementById('tab-admin').classList.toggle('on', V.rol === 'admin');
+  $app.innerHTML = V.rol === 'admin' ? viewAdmin() : (V.areaSel ? viewArea(areaById(V.areaSel)) : viewColono());
+}
+
+function viewColono() {
+  const h = houseByN(V.casa);
+  const mis = S.bookings.filter(b => b.casa === V.casa && b.estado !== 'cancelada' && b.fecha >= hoyISO())
+    .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+  return `
+  <h2>Tu casa</h2>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <select onchange="setCasa(this.value)">${S.houses.map(x => `<option value="${x.n}" ${x.n === V.casa ? 'selected' : ''}>Casa ${x.n}</option>`).join('')}</select>
+    ${h.deuda
+      ? '<span class="badge b-bad">🔴 Con adeudo</span><span class="small">Regulariza tus cuotas con la administración para poder reservar.</span>'
+      : '<span class="badge b-ok">✅ Al corriente en pagos</span>'}
+  </div>
+  <h2 style="margin-top:18px">Áreas comunes</h2>
+  <div class="grid">${S.areas.map(a => `
+    <div class="card area">
+      <img src="${(typeof FOTOS !== 'undefined' && FOTOS[a.foto]) || ''}" alt="${esc(a.nombre)}">
+      <div class="body">
+        <h3>${esc(a.nombre)}</h3>
+        <div class="meta">${esc(a.desc)}<br>
+        ${a.costo ? `<span class="price">$${a.costo} renta</span> + $${a.deposito} depósito` : '<span class="price">Sin costo</span>'}
+        ${a.aprobacion ? ' · <span class="badge b-wait">Con aprobación</span>' : ''}</div>
+        <div style="margin-top:9px"><button class="btn" onclick="abrirArea('${a.id}')">Ver disponibilidad</button></div>
+      </div>
+    </div>`).join('')}
+  </div>
+  <h2 style="margin-top:20px">Mis reservas</h2>
+  ${mis.length ? mis.map(b => { const a = areaById(b.areaId); return `
+    <div class="row"><div><b>${esc(a.nombre)}</b> · ${fmtFecha(b.fecha)} · ${a.diaCompleto ? 'Todo el día' : fmtHora(b.hora)}<br>${badgeEstado(b.estado)}</div>
+    <button class="btn sec sm" onclick="cancelar(${b.id})">Cancelar</button></div>`; }).join('')
+    : '<p class="small">Todavía no tienes reservas. Elige un área para apartar.</p>'}`;
+}
+
+function viewArea(a) {
+  const dias = Array.from({ length: 14 }, (_, i) => addDias(hoyISO(), i));
+  const sl = slots(a, V.fechaSel);
+  const chk = canBook(a, V.casa, V.fechaSel);
+  return `
+  <button class="btn sec sm" onclick="cerrarArea()">← Todas las áreas</button>
+  <h2 style="margin-top:10px">${esc(a.nombre)}</h2>
+  <img src="${(typeof FOTOS !== 'undefined' && FOTOS[a.foto]) || ''}" style="width:100%;height:190px;object-fit:cover;border-radius:12px" alt="">
+  <div class="rules"><b>Reglamento de esta área</b><br>
+    🕐 Horario: ${fmtHora(pad(a.abre) + ':00')} a ${fmtHora(pad(a.cierra) + ':00')} · ${a.diaCompleto ? 'Reserva de día completo' : 'Bloques de ' + a.bloqueH + ' h'}<br>
+    📅 Anticipación máxima: ${a.anticip} días · Máximo ${a.maxAct} reserva(s) activa(s) por casa<br>
+    ${a.aforo > 1 ? '👥 Aforo: ' + a.aforo + ' personas por bloque<br>' : ''}
+    💰 ${a.costo ? 'Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : 'Sin costo'}
+    ${a.aprobacion ? '<br>✋ La reserva queda <b>pendiente</b> hasta que la administración la apruebe.' : ''}
+  </div>
+  <div class="days">${dias.map(f => `<div class="day ${f === V.fechaSel ? 'on' : ''}" onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}</div>`).join('')}</div>
+  <p class="small" style="margin-bottom:8px">Horarios del <b>${fmtFecha(V.fechaSel)}</b> — ${houseByN(V.casa).deuda ? '<b style="color:#b91c1c">Tu casa tiene adeudo: puedes ver la disponibilidad pero no reservar.</b>' : 'toca un horario libre para apartar a nombre de la <b>Casa ' + V.casa + '</b>.'}</p>
+  <div class="slots">${sl.map(s => {
+    if (s.estado === 'bloqueado') return `<button class="slot blocked" disabled><b>${s.etiqueta || fmtHora(s.hora)}</b>🚫 Cerrada por mantenimiento</button>`;
+    if (s.estado === 'lleno') return `<button class="slot full" disabled><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Apartada · Casa ${s.casas.join(', ')}</button>`;
+    return `<button class="slot" onclick="reservar('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
+  }).join('')}</div>
+  ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}`;
+}
+
+function reservar(areaId, fecha, hora) {
+  const r = book(areaId, V.casa, fecha, hora);
+  if (!r.ok) { toast(r.msg); return; }
+  toast(r.pendiente ? '✔ Reserva enviada: quedó pendiente de aprobación de la administración.' : '✔ ¡Apartado! Tu reserva quedó confirmada.');
+  render();
+}
+function cancelar(id) { cancelBooking(id); toast('Reserva cancelada. El horario quedó libre.'); render(); }
+
+/* ---------- administrador ---------- */
+function viewAdmin() {
+  const pend = S.bookings.filter(b => b.estado === 'pendiente').sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+  const prox = S.bookings.filter(b => b.estado !== 'cancelada' && b.fecha >= hoyISO()).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)).slice(0, 10);
+  const conDeuda = S.houses.filter(h => h.deuda).length;
+  const porArea = S.areas.map(a => ({ a, n: S.bookings.filter(b => b.areaId === a.id && b.estado !== 'cancelada').length }));
+  const maxN = Math.max(1, ...porArea.map(x => x.n));
+  return `
+  <h2>Reservas por aprobar (${pend.length})</h2>
+  ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · Casa ${b.casa} · ${fmtFecha(b.fecha)}</div>
+    <div><button class="btn sm" onclick="aprobar(${b.id})">Aprobar</button> <button class="btn warn sm" onclick="rechazar(${b.id})">Rechazar</button></div></div>`).join('')
+    : '<p class="small">No hay reservas esperando aprobación.</p>'}
+  <h2>Semáforo de pagos <span class="small">(${conDeuda} casas con adeudo de ${S.houses.length})</span></h2>
+  <p class="small" style="margin-bottom:9px">Las casas con adeudo <b>no pueden reservar</b> (solo ven la disponibilidad). Esto lo ve únicamente la administración.</p>
+  <div class="houses">${S.houses.map(h => `<div class="house">Casa <b>${h.n}</b><br><span class="badge ${h.deuda ? 'b-bad' : 'b-ok'}">${h.deuda ? 'Con adeudo' : 'Al corriente'}</span><button class="btn ${h.deuda ? '' : 'warn'} sm" onclick="toggleDeuda(${h.n})">${h.deuda ? 'Marcar al corriente' : 'Marcar adeudo'}</button></div>`).join('')}</div>
+  <h2>Bloquear por mantenimiento</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <select id="blk-area">${S.areas.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select>
+    <input type="date" id="blk-fecha" value="${hoyISO()}">
+    <button class="btn" onclick="bloquear()">Bloquear día</button>
+  </div>
+  ${S.blocks.length ? S.blocks.map((b, i) => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> · ${fmtFecha(b.fecha)}</div><button class="btn sec sm" onclick="desbloquear(${i})">Quitar</button></div>`).join('') : '<p class="small" style="margin-top:8px">Sin días bloqueados.</p>'}
+  <h2>Uso por área</h2>
+  ${porArea.map(x => `<div class="bar"><span style="min-width:130px">${esc(x.a.nombre)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n / maxN * 100)}%"></span></span><b>${x.n}</b></div>`).join('')}
+  <h2>Próximas reservas</h2>
+  ${prox.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · Casa ${b.casa} · ${fmtFecha(b.fecha)} ${areaById(b.areaId).diaCompleto ? '' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('')}`;
+}
+function aprobar(id) { const b = S.bookings.find(x => x.id === id); if (b) { b.estado = 'confirmada'; save(); } toast('Reserva aprobada.'); render(); }
+function rechazar(id) { cancelBooking(id); toast('Reserva rechazada: el horario quedó libre.'); render(); }
+function toggleDeuda(n) { const h = houseByN(n); if (h) { h.deuda = !h.deuda; save(); } render(); }
+function bloquear() { const a = document.getElementById('blk-area').value; const f = document.getElementById('blk-fecha').value; if (f && !estaBloqueada(a, f)) { S.blocks.push({ areaId: a, fecha: f }); save(); } toast('Día bloqueado: nadie podrá reservar esa área esa fecha.'); render(); }
+function desbloquear(i) { S.blocks.splice(i, 1); save(); render(); }
+
+render();
+window.AY = { S, slots, canBook, book, activasDe, addDias, hoyISO };
+</script>
+</body>
+</html>
