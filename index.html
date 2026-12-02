@@ -74,6 +74,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="fotos.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 'use strict';
 /* ================= ÁreasYa — demo local (V1) ================= */
@@ -91,7 +92,7 @@ function seed() {
   let id = 1;
   const bk = (areaId, casa, dias, hora, estado) => ({ id: id++, areaId, casa, fecha: addDias(t, dias), hora, estado: estado || 'confirmada' });
   return {
-    houses: Array.from({ length: 24 }, (_, i) => ({ n: i + 1, deuda: [5, 11, 17].includes(i + 1) })),
+    houses: Array.from({ length: 24 }, (_, i) => { const calles = ['Roble', 'Nogal', 'Encino', 'Fresno', 'Cedro', 'Laurel']; return { n: i + 1, direccion: calles[Math.floor(i / 4) % 6] + ' ' + (101 + i * 2), deuda: [5, 11, 17].includes(i + 1) }; }),
     areas: [
       { id: 'alberca', nombre: 'Alberca', foto: 'alberca', abre: 8, cierra: 20, bloqueH: 2, aforo: 20, costo: 0, deposito: 0, anticip: 7, maxAct: 2, maxDia: 1, maxSemana: 3, aprobacion: false, desc: 'Bloques de 2 horas · hasta 20 personas por bloque' },
       { id: 'palapa', nombre: 'Palapa con asador', foto: 'palapa', abre: 10, cierra: 22, bloqueH: 4, aforo: 1, costo: 150, deposito: 200, anticip: 15, maxAct: 1, maxDia: 1, maxSemana: 2, aprobacion: false, desc: 'Bloques de 4 horas · incluye asador y mesas' },
@@ -116,6 +117,8 @@ let S = load(); if (!S || !S.areas) { S = seed(); save(); }
 (function migrar() {
   const defs = seed().areas;
   S.areas.forEach(a => { const d = defs.find(x => x.id === a.id); if (d) { Object.keys(d).forEach(k => { if (a[k] === undefined) a[k] = d[k]; }); if (a.id === 'salon-chico' || a.id === 'tenis') a.foto = d.foto; } });
+  const dh = seed().houses;
+  if (Array.isArray(S.houses)) S.houses.forEach(hh => { if (!hh.direccion) { const d = dh.find(x => x.n === hh.n); hh.direccion = d ? d.direccion : 'Casa ' + hh.n; } });
   save();
 })();
 
@@ -145,6 +148,28 @@ function slots(area, fecha) {
 function semanaDe(fecha) { const d = new Date(fecha + 'T12:00:00'); const dow = (d.getDay() + 6) % 7; return [addDias(fecha, -dow), addDias(fecha, 6 - dow)]; }
 function reservasEn(casa, areaId, desde, hasta) {
   return S.bookings.filter(b => b.casa === Number(casa) && b.areaId === areaId && b.estado !== 'cancelada' && b.fecha >= desde && b.fecha <= hasta).length;
+}
+const etiquetaCasa = n => { const hh = houseByN(n); return hh && hh.direccion ? hh.direccion : 'Casa ' + n; };
+function ocupacionDia(area, fecha) {
+  const n = S.bookings.filter(b => b.areaId === area.id && b.fecha === fecha && b.estado !== 'cancelada').length;
+  if (estaBloqueada(area.id, fecha)) return { ratio: 1, bloqueado: true, n };
+  const sl = slots(area, fecha);
+  const cap = sl.reduce((s, x) => s + (area.aforo || 1), 0);
+  const ocu = sl.reduce((s, x) => s + x.ocupados, 0);
+  return { ratio: cap ? ocu / cap : 0, bloqueado: false, n };
+}
+const colorOcup = r => r >= 0.85 ? '#fee2e2' : r >= 0.5 ? '#ffedd5' : r > 0 ? '#fef9c3' : '#dcfce7';
+function parseCasas(texto) {
+  const casas = [];
+  texto.split(/\r?\n/).forEach((ln, ix) => {
+    const cols = ln.split(/[;,\t]/).map(c => c.trim().replace(/^"|"$/g, ''));
+    const dir = cols[0] || '';
+    if (!dir) return;
+    if (ix === 0 && /direcci|casa|calle|domicilio/i.test(dir) && !/\d/.test(dir)) return; // encabezado
+    const deuda = /^(s[ií]|adeudo|debe|moroso|1|true)$/i.test(cols[1] || '');
+    casas.push({ n: casas.length + 1, direccion: dir, deuda });
+  });
+  return casas;
 }
 function activasDe(casa, areaId) {
   const t = hoyISO();
@@ -203,7 +228,7 @@ function viewColono() {
   </div>
   <h2>Tu casa</h2>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <select onchange="setCasa(this.value)">${S.houses.map(x => `<option value="${x.n}" ${x.n === V.casa ? 'selected' : ''}>Casa ${x.n}</option>`).join('')}</select>
+    <select onchange="setCasa(this.value)">${S.houses.map(x => `<option value="${x.n}" ${x.n === V.casa ? 'selected' : ''}>${esc(x.direccion || ('Casa ' + x.n))}</option>`).join('')}</select>
     ${h.deuda
       ? '<span class="badge b-bad">🔴 Con adeudo</span><span class="small">Regulariza tus cuotas con la administración para poder reservar.</span>'
       : '<span class="badge b-ok">✅ Al corriente en pagos</span>'}
@@ -243,11 +268,12 @@ function viewArea(a) {
     💰 ${a.costo ? 'Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : 'Sin costo'}
     ${a.aprobacion ? '<br>✋ La reserva queda <b>pendiente</b> hasta que la administración la apruebe.' : ''}
   </div>
-  <div class="days">${dias.map(f => `<div class="day ${f === V.fechaSel ? 'on' : ''}" onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}</div>`).join('')}</div>
-  <p class="small" style="margin-bottom:8px">Horarios del <b>${fmtFecha(V.fechaSel)}</b> — ${houseByN(V.casa).deuda ? '<b style="color:#b91c1c">Tu casa tiene adeudo: puedes ver la disponibilidad pero no reservar.</b>' : 'toca un horario libre para apartar a nombre de la <b>Casa ' + V.casa + '</b>.'}</p>
+  <div class="days">${dias.map(f => { const oc = ocupacionDia(a, f); const sel = f === V.fechaSel; return `<div class="day ${sel ? 'on' : ''}" ${sel ? '' : 'style="background:' + colorOcup(oc.ratio) + '"'} onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}<br><span style="font-size:10.5px">${oc.bloqueado ? '🚫 Mant.' : oc.n === 0 ? 'Libre' : oc.n + ' reserva' + (oc.n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
+  <p class="small">🟢 Libre · 🟡 Algunas reservas · 🟠 Varias · 🔴 Lleno o cerrado — toca un día para ver su detalle.</p>
+  <p class="small" style="margin-bottom:8px">Horarios del <b>${fmtFecha(V.fechaSel)}</b> — ${houseByN(V.casa).deuda ? '<b style="color:#b91c1c">Tu casa tiene adeudo: puedes ver la disponibilidad pero no reservar.</b>' : 'toca un horario libre para apartar a nombre de <b>' + esc(etiquetaCasa(V.casa)) + '</b>.'}</p>
   <div class="slots">${sl.map(s => {
     if (s.estado === 'bloqueado') return `<button class="slot blocked" disabled><b>${s.etiqueta || fmtHora(s.hora)}</b>🚫 Cerrada por mantenimiento</button>`;
-    if (s.estado === 'lleno') return `<button class="slot full" disabled><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Apartada · Casa ${s.casas.join(', ')}</button>`;
+    if (s.estado === 'lleno') return `<button class="slot full" disabled><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Apartada · ${s.casas.map(etiquetaCasa).join(', ')}</button>`;
     return `<button class="slot" onclick="reservar('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
   }).join('')}</div>
   ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}`;
@@ -270,12 +296,19 @@ function viewAdmin() {
   const maxN = Math.max(1, ...porArea.map(x => x.n));
   return `
   <h2>Reservas por aprobar (${pend.length})</h2>
-  ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · Casa ${b.casa} · ${fmtFecha(b.fecha)}</div>
+  ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)}</div>
     <div><button class="btn sm" onclick="aprobar(${b.id})">Aprobar</button> <button class="btn warn sm" onclick="rechazar(${b.id})">Rechazar</button></div></div>`).join('')
     : '<p class="small">No hay reservas esperando aprobación.</p>'}
   <h2>Semáforo de pagos <span class="small">(${conDeuda} casas con adeudo de ${S.houses.length})</span></h2>
   <p class="small" style="margin-bottom:9px">Las casas con adeudo <b>no pueden reservar</b> (solo ven la disponibilidad). Esto lo ve únicamente la administración.</p>
-  <div class="houses">${S.houses.map(h => `<div class="house">Casa <b>${h.n}</b><br><span class="badge ${h.deuda ? 'b-bad' : 'b-ok'}">${h.deuda ? 'Con adeudo' : 'Al corriente'}</span><button class="btn ${h.deuda ? '' : 'warn'} sm" onclick="toggleDeuda(${h.n})">${h.deuda ? 'Marcar al corriente' : 'Marcar adeudo'}</button></div>`).join('')}</div>
+  <div class="houses">${S.houses.map(h => `<div class="house"><b>${esc(h.direccion || ('Casa ' + h.n))}</b><br><span class="badge ${h.deuda ? 'b-bad' : 'b-ok'}">${h.deuda ? 'Con adeudo' : 'Al corriente'}</span><button class="btn ${h.deuda ? '' : 'warn'} sm" onclick="toggleDeuda(${h.n})">${h.deuda ? 'Marcar al corriente' : 'Marcar adeudo'}</button></div>`).join('')}</div>
+  <h2>🏠 Casas y direcciones</h2>
+  <p class="small" style="margin-bottom:8px">Cada casa se identifica por su <b>dirección</b>. La mesa directiva puede subir la lista desde <b>Excel</b>: columna 1 = dirección (calle y número), columna 2 opcional = adeudo (Sí/No). Al importar se reemplaza la lista actual de casas.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="file" id="casas-file" accept=".xlsx,.xls,.csv">
+    <button class="btn" onclick="importarCasas()">Importar casas</button>
+    <button class="btn sec" onclick="plantillaCasas()">Descargar plantilla</button>
+  </div>
   <h2>Bloquear por mantenimiento</h2>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <select id="blk-area">${S.areas.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select>
@@ -283,6 +316,17 @@ function viewAdmin() {
     <button class="btn" onclick="bloquear()">Bloquear día</button>
   </div>
   ${S.blocks.length ? S.blocks.map((b, i) => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> · ${fmtFecha(b.fecha)}</div><button class="btn sec sm" onclick="desbloquear(${i})">Quitar</button></div>`).join('') : '<p class="small" style="margin-top:8px">Sin días bloqueados.</p>'}
+  <h2>📅 Calendario semanal</h2>
+  ${(() => { const lunes = semanaDe(hoyISO())[0]; const diasSem = Array.from({ length: 7 }, (_, i) => addDias(lunes, i)); const sel = V.diaCal && diasSem.includes(V.diaCal) ? V.diaCal : hoyISO();
+    const tot = f => S.bookings.filter(b => b.fecha === f && b.estado !== 'cancelada').length;
+    const colorTot = n => n >= 7 ? '#fee2e2' : n >= 4 ? '#ffedd5' : n >= 1 ? '#fef9c3' : '#dcfce7';
+    const det = S.bookings.filter(b => b.fecha === sel && b.estado !== 'cancelada').sort((a, b) => (a.hora + areaById(a.areaId).nombre).localeCompare(b.hora + areaById(b.areaId).nombre));
+    const blq = S.blocks.filter(b => b.fecha === sel);
+    return `<div class="days">${diasSem.map(f => `<div class="day ${f === sel ? 'on' : ''}" ${f === sel ? '' : 'style="background:' + colorTot(tot(f)) + '"'} onclick="setDiaCal('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}<br><span style="font-size:10.5px">${tot(f) ? tot(f) + ' reserva' + (tot(f) > 1 ? 's' : '') : 'Libre'}</span></div>`).join('')}</div>
+    <p class="small" style="margin-bottom:6px">Detalle del <b>${fmtFecha(sel)}</b> (todas las áreas):</p>
+    ${det.length ? det.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} ${areaById(b.areaId).diaCompleto ? '· Todo el día' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('') : '<p class="small">Sin reservas este día.</p>'}
+    ${blq.map(b => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> cerrada por mantenimiento</div></div>`).join('')}`;
+  })()}
   <h2>⚙️ Configuración de áreas</h2>
   <p class="small" style="margin-bottom:9px">Aquí defines las reglas de cada área: horarios, costos y <b>cuántas reservas puede hacer cada casa por día y por semana</b>. Los cambios aplican al momento para todos los colonos.</p>
   ${S.areas.map(a => `
@@ -309,13 +353,41 @@ function viewAdmin() {
   <h2>Uso por área</h2>
   ${porArea.map(x => `<div class="bar"><span style="min-width:130px">${esc(x.a.nombre)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n / maxN * 100)}%"></span></span><b>${x.n}</b></div>`).join('')}
   <h2>Próximas reservas</h2>
-  ${prox.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · Casa ${b.casa} · ${fmtFecha(b.fecha)} ${areaById(b.areaId).diaCompleto ? '' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('')}`;
+  ${prox.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)} ${areaById(b.areaId).diaCompleto ? '' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('')}`;
 }
 function aprobar(id) { const b = S.bookings.find(x => x.id === id); if (b) { b.estado = 'confirmada'; save(); } toast('Reserva aprobada.'); render(); }
 function rechazar(id) { cancelBooking(id); toast('Reserva rechazada: el horario quedó libre.'); render(); }
 function toggleDeuda(n) { const h = houseByN(n); if (h) { h.deuda = !h.deuda; save(); } render(); }
 function bloquear() { const a = document.getElementById('blk-area').value; const f = document.getElementById('blk-fecha').value; if (f && !estaBloqueada(a, f)) { S.blocks.push({ areaId: a, fecha: f }); save(); } toast('Día bloqueado: nadie podrá reservar esa área esa fecha.'); render(); }
 function desbloquear(i) { S.blocks.splice(i, 1); save(); render(); }
+function setDiaCal(f) { V.diaCal = f; saveV(); render(); }
+function aplicarCasas(casas) {
+  if (!casas.length) { toast('No encontré casas en el archivo. Revisa el formato.'); return; }
+  S.houses = casas; save();
+  if (!houseByN(V.casa)) { V.casa = casas[0].n; saveV(); }
+  toast('✔ ' + casas.length + ' casas importadas.'); render();
+}
+function importarCasas() {
+  const inp = document.getElementById('casas-file');
+  if (!inp || !inp.files || !inp.files[0]) { toast('Elige primero el archivo Excel o CSV.'); return; }
+  const file = inp.files[0];
+  if (/\.csv$/i.test(file.name)) {
+    file.text().then(t => aplicarCasas(parseCasas(t)));
+  } else if (window.XLSX) {
+    file.arrayBuffer().then(buf => {
+      const wb = XLSX.read(buf);
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false });
+      aplicarCasas(parseCasas(rows.map(r => (r[0] || '') + ',' + (r[1] || '')).join('\n')));
+    });
+  } else { toast('No pude leer el Excel (sin conexión para el lector). Guárdalo como CSV y vuelve a intentar.'); }
+}
+function plantillaCasas() {
+  const csv = 'direccion,adeudo\nRoble 101,No\nRoble 103,No\nNogal 105,Si\nEncino 107,No\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'plantilla-casas-areasy.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
 function guardarCfg(areaId) {
   const a = areaById(areaId); if (!a) return;
   const num = (campo, def) => { const el = document.getElementById('cfg-' + areaId + '-' + campo); if (!el) return def; const v = parseInt(el.value, 10); return isNaN(v) ? def : v; };
@@ -329,7 +401,7 @@ function guardarCfg(areaId) {
 }
 
 render();
-window.AY = { S, slots, canBook, book, activasDe, addDias, hoyISO };
+window.AY = { S, slots, canBook, book, activasDe, addDias, hoyISO, etiquetaCasa, ocupacionDia, parseCasas, semanaDe };
 </script>
 </body>
 </html>
