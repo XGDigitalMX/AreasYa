@@ -332,6 +332,37 @@ function viewArea(a) {
 </script>
 <script>
 // ---------- Administrador (mesa directiva) y plataforma ----------
+async function subirImagen(file, path) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const sc = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * sc); cv.height = Math.round(bmp.height * sc);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.72));
+    const { error } = await sb.storage.from('media').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+    if (error) { toast('⚠️ No se pudo subir la foto.'); return null; }
+    return sb.storage.from('media').getPublicUrl(path).data.publicUrl + '?t=' + Date.now();
+  } catch (e) { toast('⚠️ No se pudo procesar la foto.'); return null; }
+}
+async function subirFotoArea(areaId, ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  toast('Subiendo foto…');
+  const url = await subirImagen(f, CTX.dev.id + '/area-' + areaId + '.jpg');
+  if (!url) return;
+  await sb.from('ay_areas').update({ foto_url: url }).eq('id', areaId);
+  toast('✔ Foto del área guardada.');
+  await cargarDev(CTX.dev.id); render();
+}
+async function subirPortada(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  toast('Subiendo portada…');
+  const url = await subirImagen(f, CTX.dev.id + '/portada.jpg');
+  if (!url) return;
+  await sb.from('ay_developments').update({ photo_url: url }).eq('id', CTX.dev.id);
+  toast('✔ Portada guardada.');
+  await cargarDev(CTX.dev.id); render();
+}
 async function aprobar(id, estado) {
   await sb.from('ay_bookings').update({ estado }).eq('id', id);
   toast(estado === 'confirmada' ? '✔ Reserva aprobada.' : 'Reserva rechazada.');
@@ -435,10 +466,15 @@ function viewAdmin() {
   <div class="card"><h2>Uso por área</h2>
   ${porArea.map(x => `<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between"><span>${esc(x.a.nombre)}</span><b>${x.n}</b></div><div class="bar"><i style="width:${Math.round(x.n / maxN * 100)}%"></i></div></div>`).join('')}</div>
   <div class="card"><h2>⚙️ Configuración de áreas</h2>
+  <div class="cfg"><b>🖼️ Portada del fraccionamiento</b>
+  ${CTX.dev.photo_url ? '<img src="' + esc(CTX.dev.photo_url) + '" style="width:100%;max-height:130px;object-fit:cover;border-radius:9px;margin:7px 0">' : '<p class="small" style="margin:6px 0">Sin foto de portada: se ve el color verde de la app.</p>'}
+  <label class="btn sec sm" style="cursor:pointer;display:inline-block">📷 Subir portada<input type="file" accept="image/*" style="display:none" onchange="subirPortada(event)"></label></div>
   ${CTX.areas.map(a => `<div class="cfg"><b>${esc(a.nombre)}</b>
     <div class="g" style="margin-top:7px">
       <div><label>Nombre</label><input id="cfg-nombre-${a.id}" value="${esc(a.nombre)}"></div>
-      <div><label>Foto (URL, opcional)</label><input id="cfg-foto-${a.id}" value="${esc(a.foto_url || '')}" placeholder="https://…"></div>
+      <div><label>Foto del área</label>${a.foto_url ? '<img src="' + esc(a.foto_url) + '" style="width:100%;height:64px;object-fit:cover;border-radius:8px;margin:3px 0">' : ''}
+      <label class="btn sec sm" style="cursor:pointer;display:inline-block">📷 Subir foto<input type="file" accept="image/*" style="display:none" onchange="subirFotoArea('${a.id}', event)"></label>
+      <input id="cfg-foto-${a.id}" value="${esc(a.foto_url || '')}" placeholder="…o pega una URL"></div>
       <div><label>Abre (hora)</label><input id="cfg-abre-${a.id}" type="number" value="${a.abre}"></div>
       <div><label>Cierra (hora)</label><input id="cfg-cierra-${a.id}" type="number" value="${a.cierra}"></div>
       <div><label>Bloque (horas)</label><input id="cfg-bloque-${a.id}" type="number" value="${a.bloque_horas}"></div>
