@@ -286,7 +286,7 @@ function viewColono() {
   const mias = CTX.bookings.filter(b => b.house_id === casa.id && b.fecha >= hoyISO() && (b.estado === 'confirmada' || b.estado === 'pendiente'))
     .sort((x, y) => (x.fecha + x.hora).localeCompare(y.fecha + y.hora));
   return `
-  <div class="hero"><h2>${esc(CTX.dev.name)}</h2><p style="font-size:13px;opacity:.92">Tu casa: <b>${esc(casa.direccion)}</b> · ${casa.deuda ? '🔴 Con adeudo — regulariza tus cuotas para poder reservar' : '✅ Al corriente en tus cuotas'}</p></div>
+  <div class="hero" style="${CTX.dev.photo_url ? 'background-image:linear-gradient(120deg, rgba(20,83,45,.85), rgba(22,101,52,.45)), url(&quot;' + CTX.dev.photo_url + '&quot;);background-size:cover;background-position:center' : ''}"><h2>${esc(CTX.dev.name)}</h2><p style="font-size:13px;opacity:.92">Tu casa: <b>${esc(casa.direccion)}</b> · ${casa.deuda ? '🔴 Con adeudo — regulariza tus cuotas para poder reservar' : '✅ Al corriente en tus cuotas'}</p></div>
   <div class="card" style="background:#f0fdf4"><b>Es muy fácil 🙂</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
     <span class="badge b-ok" style="font-size:13px;padding:7px 12px">1️⃣ Elige el área</span><span class="badge b-ok" style="font-size:13px;padding:7px 12px">2️⃣ Elige día y horario libre</span><span class="badge b-ok" style="font-size:13px;padding:7px 12px">3️⃣ Confirma ✔</span></div></div>
   <div class="grid">${CTX.areas.map(a => `<div class="area" onclick="abrirArea('${a.id}')"><div class="ph">${a.foto_url ? '<img src="' + esc(a.foto_url) + '" style="width:100%;height:100%;object-fit:cover">' : emojiArea(a.nombre)}</div>
