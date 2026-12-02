@@ -313,28 +313,10 @@ function viewAdmin() {
   const conDeuda = S.houses.filter(h => h.deuda).length;
   const porArea = S.areas.map(a => ({ a, n: S.bookings.filter(b => b.areaId === a.id && b.estado !== 'cancelada').length }));
   const maxN = Math.max(1, ...porArea.map(x => x.n));
-  return `
-  <h2>Reservas por aprobar (${pend.length})</h2>
+  return `<h2>Reservas por aprobar (${pend.length})</h2>
   ${pend.length ? pend.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)}</div>
     <div><button class="btn sm" onclick="aprobar(${b.id})">Aprobar</button> <button class="btn warn sm" onclick="rechazar(${b.id})">Rechazar</button></div></div>`).join('')
     : '<p class="small">No hay reservas esperando aprobación.</p>'}
-  <h2>Semáforo de pagos <span class="small">(${conDeuda} casas con adeudo de ${S.houses.length})</span></h2>
-  <p class="small" style="margin-bottom:9px">Las casas con adeudo <b>no pueden reservar</b> (solo ven la disponibilidad). Esto lo ve únicamente la administración.</p>
-  <div class="houses">${S.houses.map(h => `<div class="house"><b>${esc(h.direccion || ('Casa ' + h.n))}</b><br><span class="badge ${h.deuda ? 'b-bad' : 'b-ok'}">${h.deuda ? 'Con adeudo' : 'Al corriente'}</span><button class="btn ${h.deuda ? '' : 'warn'} sm" onclick="toggleDeuda(${h.n})">${h.deuda ? 'Marcar al corriente' : 'Marcar adeudo'}</button></div>`).join('')}</div>
-  <h2>🏠 Casas y direcciones</h2>
-  <p class="small" style="margin-bottom:8px">Cada casa se identifica por su <b>dirección</b>. La mesa directiva puede subir la lista desde <b>Excel</b>: columna 1 = dirección (calle y número), columna 2 opcional = adeudo (Sí/No). Al importar se reemplaza la lista actual de casas.</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <input type="file" id="casas-file" accept=".xlsx,.xls,.csv">
-    <button class="btn" onclick="importarCasas()">Importar casas</button>
-    <button class="btn sec" onclick="plantillaCasas()">Descargar plantilla</button>
-  </div>
-  <h2>Bloquear por mantenimiento</h2>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <select id="blk-area">${S.areas.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select>
-    <input type="date" id="blk-fecha" value="${hoyISO()}">
-    <button class="btn" onclick="bloquear()">Bloquear día</button>
-  </div>
-  ${S.blocks.length ? S.blocks.map((b, i) => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> · ${fmtFecha(b.fecha)}</div><button class="btn sec sm" onclick="desbloquear(${i})">Quitar</button></div>`).join('') : '<p class="small" style="margin-top:8px">Sin días bloqueados.</p>'}
   <h2>📅 Calendario semanal</h2>
   ${(() => { const lunes = semanaDe(hoyISO())[0]; const diasSem = Array.from({ length: 7 }, (_, i) => addDias(lunes, i)); const sel = V.diaCal && diasSem.includes(V.diaCal) ? V.diaCal : hoyISO();
     const tot = f => S.bookings.filter(b => b.fecha === f && b.estado !== 'cancelada').length;
@@ -346,6 +328,9 @@ function viewAdmin() {
     ${det.length ? det.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} ${areaById(b.areaId).diaCompleto ? '· Todo el día' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('') : '<p class="small">Sin reservas este día.</p>'}
     ${blq.map(b => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> cerrada por mantenimiento</div></div>`).join('')}`;
   })()}
+  <h2>Próximas reservas</h2>
+  ${prox.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)} ${areaById(b.areaId).diaCompleto ? '' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('')}<h2>Uso por área</h2>
+  ${porArea.map(x => `<div class="bar"><span style="min-width:130px">${esc(x.a.nombre)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n / maxN * 100)}%"></span></span><b>${x.n}</b></div>`).join('')}
   <h2>⚙️ Configuración de áreas</h2>
   <p class="small" style="margin-bottom:9px">Aquí defines las reglas de cada área: horarios, costos y <b>cuántas reservas puede hacer cada casa por día y por semana</b>. Los cambios aplican al momento para todos los colonos.</p>
   ${S.areas.map(a => `
@@ -369,10 +354,24 @@ function viewAdmin() {
       <span class="small">0 en por día/semana = sin límite</span>
     </div>
   </div>`).join('')}
-  <h2>Uso por área</h2>
-  ${porArea.map(x => `<div class="bar"><span style="min-width:130px">${esc(x.a.nombre)}</span><span class="track"><span class="fill" style="width:${Math.round(x.n / maxN * 100)}%"></span></span><b>${x.n}</b></div>`).join('')}
-  <h2>Próximas reservas</h2>
-  ${prox.map(b => `<div class="row"><div><b>${esc(areaById(b.areaId).nombre)}</b> · ${esc(etiquetaCasa(b.casa))} · ${fmtFecha(b.fecha)} ${areaById(b.areaId).diaCompleto ? '' : '· ' + fmtHora(b.hora)}</div>${badgeEstado(b.estado)}</div>`).join('')}`;
+  <h2>Bloquear por mantenimiento</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <select id="blk-area">${S.areas.map(a => `<option value="${a.id}">${esc(a.nombre)}</option>`).join('')}</select>
+    <input type="date" id="blk-fecha" value="${hoyISO()}">
+    <button class="btn" onclick="bloquear()">Bloquear día</button>
+  </div>
+  ${S.blocks.length ? S.blocks.map((b, i) => `<div class="row"><div>🚫 <b>${esc(areaById(b.areaId).nombre)}</b> · ${fmtFecha(b.fecha)}</div><button class="btn sec sm" onclick="desbloquear(${i})">Quitar</button></div>`).join('') : '<p class="small" style="margin-top:8px">Sin días bloqueados.</p>'}
+  <h2>🏠 Casas y direcciones</h2>
+  <p class="small" style="margin-bottom:8px">Cada casa se identifica por su <b>dirección</b>. La mesa directiva puede subir la lista desde <b>Excel</b>: columna 1 = dirección (calle y número), columna 2 opcional = adeudo (Sí/No). Al importar se reemplaza la lista actual de casas.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input type="file" id="casas-file" accept=".xlsx,.xls,.csv">
+    <button class="btn" onclick="importarCasas()">Importar casas</button>
+    <button class="btn sec" onclick="plantillaCasas()">Descargar plantilla</button>
+  </div>
+  <h2>Semáforo de pagos <span class="small">(${conDeuda} casas con adeudo de ${S.houses.length})</span></h2>
+  <p class="small" style="margin-bottom:9px">Las casas con adeudo <b>no pueden reservar</b> (solo ven la disponibilidad). Esto lo ve únicamente la administración.</p>
+  <div class="houses">${S.houses.map(h => `<div class="house"><b>${esc(h.direccion || ('Casa ' + h.n))}</b><br><span class="badge ${h.deuda ? 'b-bad' : 'b-ok'}">${h.deuda ? 'Con adeudo' : 'Al corriente'}</span><button class="btn ${h.deuda ? '' : 'warn'} sm" onclick="toggleDeuda(${h.n})">${h.deuda ? 'Marcar al corriente' : 'Marcar adeudo'}</button></div>`).join('')}</div>
+  `;
 }
 function aprobar(id) { const b = S.bookings.find(x => x.id === id); if (b) { b.estado = 'confirmada'; save(); } toast('Reserva aprobada.'); render(); }
 function rechazar(id) { cancelBooking(id); toast('Reserva rechazada: el horario quedó libre.'); render(); }
