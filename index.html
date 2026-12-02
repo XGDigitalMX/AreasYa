@@ -96,9 +96,9 @@ function seed() {
       { id: 'alberca', nombre: 'Alberca', foto: 'alberca', abre: 8, cierra: 20, bloqueH: 2, aforo: 20, costo: 0, deposito: 0, anticip: 7, maxAct: 2, maxDia: 1, maxSemana: 3, aprobacion: false, desc: 'Bloques de 2 horas · hasta 20 personas por bloque' },
       { id: 'palapa', nombre: 'Palapa con asador', foto: 'palapa', abre: 10, cierra: 22, bloqueH: 4, aforo: 1, costo: 150, deposito: 200, anticip: 15, maxAct: 1, maxDia: 1, maxSemana: 2, aprobacion: false, desc: 'Bloques de 4 horas · incluye asador y mesas' },
       { id: 'salon-grande', nombre: 'Salón Grande', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 1500, deposito: 1000, anticip: 30, maxAct: 1, maxDia: 1, maxSemana: 1, aprobacion: true, desc: 'Día completo · hasta 120 personas · requiere aprobación' },
-      { id: 'salon-chico', nombre: 'Salón Pequeño', foto: 'salon', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 800, deposito: 500, anticip: 30, maxAct: 1, maxDia: 1, maxSemana: 1, aprobacion: true, desc: 'Día completo · hasta 40 personas · requiere aprobación' },
+      { id: 'salon-chico', nombre: 'Salón Pequeño', foto: 'salonChico', diaCompleto: true, abre: 9, cierra: 23, aforo: 1, costo: 800, deposito: 500, anticip: 30, maxAct: 1, maxDia: 1, maxSemana: 1, aprobacion: true, desc: 'Día completo · hasta 40 personas · requiere aprobación' },
       { id: 'padel', nombre: 'Cancha de Pádel', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, maxDia: 2, maxSemana: 5, aprobacion: false, desc: 'Bloques de 1 hora' },
-      { id: 'tenis', nombre: 'Cancha de Tenis', foto: 'padel', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, maxDia: 2, maxSemana: 5, aprobacion: false, desc: 'Bloques de 1 hora' },
+      { id: 'tenis', nombre: 'Cancha de Tenis', foto: 'tenis', abre: 7, cierra: 22, bloqueH: 1, aforo: 1, costo: 0, deposito: 0, anticip: 7, maxAct: 3, maxDia: 2, maxSemana: 5, aprobacion: false, desc: 'Bloques de 1 hora' },
     ],
     bookings: [
       bk('alberca', 3, 0, '10:00'), bk('alberca', 8, 0, '16:00'), bk('alberca', 21, 1, '12:00'),
@@ -115,7 +115,7 @@ function save() { localStorage.setItem(LS, JSON.stringify(S)); }
 let S = load(); if (!S || !S.areas) { S = seed(); save(); }
 (function migrar() {
   const defs = seed().areas;
-  S.areas.forEach(a => { const d = defs.find(x => x.id === a.id); if (d) Object.keys(d).forEach(k => { if (a[k] === undefined) a[k] = d[k]; }); });
+  S.areas.forEach(a => { const d = defs.find(x => x.id === a.id); if (d) { Object.keys(d).forEach(k => { if (a[k] === undefined) a[k] = d[k]; }); if (a.id === 'salon-chico' || a.id === 'tenis') a.foto = d.foto; } });
   save();
 })();
 
@@ -197,6 +197,10 @@ function viewColono() {
   const mis = S.bookings.filter(b => b.casa === V.casa && b.estado !== 'cancelada' && b.fecha >= hoyISO())
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
   return `
+  <div style="position:relative;border-radius:14px;overflow:hidden;margin-bottom:14px">
+    <img src="${(typeof FOTOS !== 'undefined' && FOTOS.fracc) || ''}" style="width:100%;height:170px;object-fit:cover;display:block" alt="Fraccionamiento Las Palmas">
+    <div style="position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(10,40,20,.78));color:#fff;padding:22px 14px 10px;font-weight:800;font-size:17px">Fraccionamiento Las Palmas</div>
+  </div>
   <h2>Tu casa</h2>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <select onchange="setCasa(this.value)">${S.houses.map(x => `<option value="${x.n}" ${x.n === V.casa ? 'selected' : ''}>Casa ${x.n}</option>`).join('')}</select>
