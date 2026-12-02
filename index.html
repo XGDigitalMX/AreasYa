@@ -283,6 +283,19 @@ function viewArea(a) {
     💰 ${a.costo ? 'Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : 'Sin costo'}
     ${a.aprobacion ? '<br>✋ La reserva queda <b>pendiente</b> hasta que la administración la apruebe.' : ''}
   </div>
+  ${V.espArea === a.id ? `
+  <div class="rules" style="border-color:#166534;background:#f0fdf4"><b>📆 Solicitar una fecha lejana</b> — cumpleaños, bautizos, XV años… Elige la fecha y el horario: la mesa directiva decide si la libera para ti.
+    <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="date" min="${addDias(hoyISO(), 1)}" value="${V.espFecha || ''}" onchange="setEspFecha('${a.id}', this.value)">
+      <button class="btn sec sm" onclick="cerrarEspecial()">Cerrar</button>
+    </div>
+    ${V.espFecha ? (() => { const es = slots(a, V.espFecha); return '<p class="small" style="margin:9px 0 7px">Horarios del <b>' + fmtFecha(V.espFecha) + '</b> — toca uno libre para enviar tu solicitud:</p><div class="slots">' + es.map(s => {
+      if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
+      if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
+      return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Libre · toca para solicitar</button>';
+    }).join('') + '</div>'; })() : ''}
+  </div>` : `
+  <button class="btn sec" style="width:100%;margin:2px 0 10px;padding:12px" onclick="abrirEspecial('${a.id}')">📆 ¿Tu evento es en una fecha más lejana? Toca aquí para solicitarla</button>`}
   <div class="days">${dias.map(f => { const oc = ocupacionDia(a, f); const sel = f === V.fechaSel; return `<div class="day ${sel ? 'on' : ''}" ${sel ? '' : 'style="background:' + colorOcup(oc.ratio) + '"'} onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}<br><span style="font-size:10.5px">${oc.bloqueado ? '🚫 Mant.' : oc.n === 0 ? 'Libre' : oc.n + ' reserva' + (oc.n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
   <p class="small">🟢 Libre · 🟡 Algunas reservas · 🟠 Varias · 🔴 Lleno o cerrado — toca un día para ver su detalle.</p>
   ${V.conf && V.conf.areaId === a.id && V.conf.fecha === V.fechaSel ? (() => { const s = slots(a, V.fechaSel).find(x => x.hora === V.conf.hora); return `
@@ -302,21 +315,13 @@ function viewArea(a) {
     return `<button class="slot" onclick="pedirConfirmacion('${a.id}','${V.fechaSel}','${s.hora}')"><b>${s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)}</b>Libre · toca para apartar${a.aforo > 1 && s.ocupados ? ' · ' + s.ocupados + '/' + a.aforo + ' lugares' : ''}${a.aforo > 1 && !s.ocupados ? ' · ' + a.aforo + ' lugares' : ''}</button>`;
   }).join('')}</div>
   ${!chk.ok && !houseByN(V.casa).deuda ? '<p class="small" style="margin-top:10px">ℹ️ ' + esc(chk.msg) + '</p>' : ''}
-  <div class="rules" style="margin-top:14px"><b>📆 ¿Tu evento es en una fecha más lejana?</b><br>
-  Cumpleaños, bautizos, XV años… Elige la fecha que necesitas y envía una <b>solicitud especial</b>: la mesa directiva decide si la libera para ti.
-  <div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <input type="date" min="${addDias(hoyISO(), 1)}" value="${V.espFecha || ''}" onchange="setEspFecha(this.value)">
-  </div>
-  ${V.espFecha ? (() => { const es = slots(a, V.espFecha); return '<p class="small" style="margin:9px 0 7px">Horarios del <b>' + fmtFecha(V.espFecha) + '</b> — toca uno libre para enviar tu solicitud:</p><div class="slots">' + es.map(s => {
-    if (s.estado === 'bloqueado') return '<button class="slot blocked" disabled><b>' + (s.etiqueta || fmtHora(s.hora)) + '</b>🚫 Cerrada por mantenimiento</button>';
-    if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
-    return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Libre · toca para solicitar</button>';
-  }).join('') + '</div>'; })() : ''}
-  </div>`;
+`;
 }
 
 function pedirConfirmacion(areaId, fecha, hora, especial) { V.conf = { areaId, fecha, hora, especial: !!especial }; saveV(); render(); }
-function setEspFecha(f) { V.espFecha = f; saveV(); render(); }
+function abrirEspecial(areaId) { V.espArea = areaId; if (!V.espFecha || V.espFecha <= hoyISO()) V.espFecha = addDias(hoyISO(), 60); saveV(); render(); }
+function cerrarEspecial() { V.espArea = null; saveV(); render(); }
+function setEspFecha(areaId, f) { V.espArea = areaId; V.espFecha = f; saveV(); render(); }
 function cancelarConf() { V.conf = null; saveV(); render(); }
 function confirmarReserva() {
   if (!V.conf) return;
