@@ -294,20 +294,12 @@ function viewArea(a) {
       if (s.estado === 'lleno') return '<button class="slot full" disabled><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>Ya apartada</button>';
       return '<button class="slot" onclick="pedirConfirmacion(\'' + a.id + '\',\'' + V.espFecha + '\',\'' + s.hora + '\',true)"><b>' + (s.etiqueta || fmtHora(s.hora) + ' – ' + fmtHora(s.fin)) + '</b>' + (a.diaCompleto ? '📩 Toca aquí para ENVIAR tu solicitud' : 'Libre · toca para enviar tu solicitud') + '</button>';
     }).join('') + '</div>'; })() : ''}
+    ${tarjetaConf(a)}
   </div>` : `
   <button class="btn sec" style="width:100%;margin:2px 0 10px;padding:12px" onclick="abrirEspecial('${a.id}')">📆 ¿Tu evento es en una fecha más lejana? Toca aquí para solicitarla</button>`}
   <div class="days">${dias.map(f => { const oc = ocupacionDia(a, f); const sel = f === V.fechaSel; return `<div class="day ${sel ? 'on' : ''}" ${sel ? '' : 'style="background:' + colorOcup(oc.ratio) + '"'} onclick="setFecha('${f}')"><span class="d">${f.slice(8)}</span>${new Date(f + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short' })}<br><span style="font-size:10.5px">${oc.bloqueado ? '🚫 Mant.' : oc.n === 0 ? 'Libre' : oc.n + ' reserva' + (oc.n > 1 ? 's' : '')}</span></div>`; }).join('')}</div>
   <p class="small">🟢 Libre · 🟡 Algunas reservas · 🟠 Varias · 🔴 Lleno o cerrado — toca un día para ver su detalle.</p>
-  ${V.conf && V.conf.areaId === a.id && V.conf.fecha === V.fechaSel ? (() => { const s = slots(a, V.fechaSel).find(x => x.hora === V.conf.hora); return `
-  <div style="background:#f0fdf4;border:2px solid #166534;border-radius:14px;padding:14px;margin:10px 0">
-    <div style="font-size:16.5px;font-weight:800;margin-bottom:4px">¿Apartamos este horario? 👇</div>
-    <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.fechaSel)}</b> · <b>${a.diaCompleto ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
-    A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${V.conf.especial ? ' · Es <b>fecha lejana</b>: queda como <b>solicitud especial a aprobación de la mesa directiva</b>, que decide si libera esa fecha para ti' : (a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : '')}</div>
-    <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
-      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">${V.conf.especial ? '✔ Sí, enviar solicitud' : '✔ Sí, apartar'}</button>
-      <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
-    </div>
-  </div>`; })() : ''}
+  ${tarjetaConf(a)}
   <p class="small" style="margin-bottom:8px">Horarios del <b>${fmtFecha(V.fechaSel)}</b> — ${houseByN(V.casa).deuda ? '<b style="color:#b91c1c">Tu casa tiene adeudo: puedes ver la disponibilidad pero no reservar.</b>' : 'toca un horario libre para apartar a nombre de <b>' + esc(etiquetaCasa(V.casa)) + '</b>.'}</p>
   <div class="slots">${sl.map(s => {
     if (s.estado === 'bloqueado') return `<button class="slot blocked" disabled><b>${s.etiqueta || fmtHora(s.hora)}</b>🚫 Cerrada por mantenimiento</button>`;
@@ -318,6 +310,21 @@ function viewArea(a) {
 `;
 }
 
+
+function tarjetaConf(a) {
+  if (!V.conf || V.conf.areaId !== a.id) return '';
+  const s = slots(a, V.conf.fecha).find(x => x.hora === V.conf.hora);
+  return `
+  <div style="background:#f0fdf4;border:2px solid #166534;border-radius:14px;padding:14px;margin:10px 0">
+    <div style="font-size:16.5px;font-weight:800;margin-bottom:4px">¿Apartamos este horario? 👇</div>
+    <div style="font-size:15px;line-height:1.55"><b>${esc(a.nombre)}</b> · <b>${fmtFecha(V.conf.fecha)}</b> · <b>${a.diaCompleto ? 'Todo el día' : fmtHora(V.conf.hora) + ' a ' + fmtHora(s ? s.fin : V.conf.hora)}</b><br>
+    A nombre de <b>${esc(etiquetaCasa(V.casa))}</b>${a.costo ? ' · Renta $' + a.costo + ' + depósito $' + a.deposito + ' (se paga en administración)' : ' · Sin costo'}${V.conf.especial ? ' · Es <b>fecha lejana</b>: queda como <b>solicitud especial a aprobación de la mesa directiva</b>, que decide si libera esa fecha para ti' : (a.aprobacion ? ' · Quedará <b>pendiente de aprobación</b> de la administración' : '')}</div>
+    <div style="margin-top:11px;display:flex;gap:9px;flex-wrap:wrap">
+      <button class="btn" style="font-size:16px;padding:12px 22px" onclick="confirmarReserva()">${V.conf.especial ? '✔ Sí, enviar solicitud' : '✔ Sí, apartar'}</button>
+      <button class="btn sec" style="font-size:16px;padding:12px 18px" onclick="cancelarConf()">Mejor no</button>
+    </div>
+  </div>`;
+}
 function pedirConfirmacion(areaId, fecha, hora, especial) { V.conf = { areaId, fecha, hora, especial: !!especial }; saveV(); render(); }
 function abrirEspecial(areaId) { V.espArea = areaId; if (!V.espFecha || V.espFecha <= hoyISO()) V.espFecha = addDias(hoyISO(), 60); saveV(); render(); }
 function cerrarEspecial() { V.espArea = null; saveV(); render(); }
